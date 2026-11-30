@@ -35,7 +35,10 @@ def tag_match(
     # script, which is then marked as correct
     if desired.startswith("und") != available.startswith("und"):
         return False
-    return tag_distance(desired, available, ignore_script) <= max_tag_distance
+    # find minimum tag distance to avoid asymmetric distances
+    td = tag_distance(desired, available, ignore_script) 
+    td_reversed = tag_distance(available, desired, ignore_script) 
+    return min(td, td_reversed) <= max_tag_distance
 
 
 def closest_match_with_caching(
