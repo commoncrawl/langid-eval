@@ -7,6 +7,8 @@ from typing import List, Literal, Sequence, Tuple, overload
 from .language_stats import LangStats, average_lang_stats
 from .report import build_report_dict, format_report
 
+MAX_TAG_DISTANCE_LIMIT = 20
+
 
 @lru_cache(maxsize=None)  # fine to have global cache here
 def tag_match(
@@ -36,8 +38,8 @@ def tag_match(
     if desired.startswith("und") != available.startswith("und"):
         return False
     # find minimum tag distance to avoid asymmetric distances
-    td = tag_distance(desired, available, ignore_script) 
-    td_reversed = tag_distance(available, desired, ignore_script) 
+    td = tag_distance(desired, available, ignore_script)
+    td_reversed = tag_distance(available, desired, ignore_script)
     return min(td, td_reversed) <= max_tag_distance
 
 
@@ -116,10 +118,18 @@ class LangIdEval:
         golds: List[str],
         preds: List[str],
         ignore_script: bool = True,
-        # from langcodes: "a significant but unproblematic regional difference"
+        # 5 = "a significant but unproblematic regional difference"
         max_tag_distance: int = 5,
         supported_languages: Sequence[str] = (),
     ) -> None:
+
+        # too high tag_distances allow languages which aren't really "the same"
+        if max_tag_distance >= MAX_TAG_DISTANCE_LIMIT:
+            raise ValueError(
+                f"max_tag_distance must be less than {MAX_TAG_DISTANCE_LIMIT} "
+                f"(received {max_tag_distance})"
+            )
+
         self.ignore_script = ignore_script
         self.max_tag_distance = max_tag_distance
         self.supported_languages = supported_languages
