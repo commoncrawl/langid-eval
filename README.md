@@ -68,7 +68,7 @@ We copy the table describing tag distances from the [documentation for `langcode
 | 80-99 | These are different languages written in the same script.                                         | English → French, Arabic → Urdu                  |
 |  100+ | These languages have nothing particularly in common.                                              | English → Japanese, English → Tamil              |
 
-Since `langid-eval` is intended to match similar language varieties, we recommend that `max_tag_distance` is set to 20 at the very most. As a rule of thumb, a value of 0 matches equivalent codes after normalisation, 5 (the default) allows for regional differences, and 10-15 matches individual languages to their macrolanguage. In case of unexpected behaviour, please raise an issue in this repository.
+The library enforces `max_tag_distance<20`. As a rule of thumb, a value of 0 matches equivalent codes after normalisation, 5 (the default) allows for regional differences, and 10-15 matches individual languages to their macrolanguage. Languages with distances above this are unlikely to be considered "the same" for the purposes of language identification. In case of unexpected behaviour, please raise an issue in this repository.
 
 ## API reference
 
