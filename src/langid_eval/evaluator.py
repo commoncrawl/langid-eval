@@ -33,17 +33,27 @@ def tag_match(
         True if the tags are within `max_tag_distance` of each other. Always
         False if only one of them is undetermined (`und`).
     """
-    # handle case of `und_<Script>` being expanded to most common language for that
-    # script, which is then marked as correct
-    if desired.startswith("und") != available.startswith("und"):
-        return False
-    # differences in script cause unexpected behaviour in tag_distance, since CLDR
-    # often expects intelligibility between scripts to be asymmetric
+
+    desired_obj = Language.get(desired)
+    available_obj = Language.get(available)
+
+    # "und" as a prediction never matches unless the gold is also "und"
+    if desired_obj.language is None or available_obj.language is None:
+        if (desired_obj.language is None) ^ (available_obj.language is None):
+            return False  # only one is und, so no match
+        elif ignore_script:
+                return True  # both should be und
+        else:
+            return desired_obj.script == available_obj.script 
+    
+
+    
+    # differences in script cause unexpected behaviour in tag_distance
     # solution: we handle script separately, with no match between different scripts
     if not ignore_script:
         # standardise tags and get the most likely script if not given
-        desired_script = Language.get(desired).maximize().script
-        available_script = Language.get(available).maximize().script
+        desired_script = desired_obj.maximize().script
+        available_script = available_obj.maximize().script
         if desired_script != available_script:
             return False
 
