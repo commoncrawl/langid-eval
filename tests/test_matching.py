@@ -38,3 +38,24 @@ def test_regional_variants_match():
 )
 def test_und_matching(desired, available, ignore_script, max_tag_distance, expected):
     assert tag_match(desired, available, ignore_script, max_tag_distance) == expected
+
+
+@pytest.mark.parametrize("max_tag_distance", [5, 10, 15, 19])
+@pytest.mark.parametrize("ignore_script", [True, False])
+@pytest.mark.parametrize(
+    "desired, available",
+    [
+        ("eu", "eu"),
+        ("arz", "ar"),
+        ("zho_Hant", "zho_Hans"),
+        ("bos_Latn", "srp_Cyrl"),
+        ("bos", "srp"),
+    ],
+)
+def test_matching_is_symmetric(desired, available, ignore_script, max_tag_distance):
+    # the match shouldn't depend on the order of the arguments
+    forward = tag_match(desired, available, ignore_script, max_tag_distance) 
+    backward = tag_match(available, desired, ignore_script, max_tag_distance)
+    assert forward == backward
+
+def test_threshold_boundaries():
