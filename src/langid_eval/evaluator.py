@@ -37,6 +37,16 @@ def tag_match(
     # script, which is then marked as correct
     if desired.startswith("und") != available.startswith("und"):
         return False
+    # differences in script cause unexpected behaviour in tag_distance, since CLDR
+    # often expects intelligibility between scripts to be asymmetric
+    # solution: we handle script separately, with no match between different scripts
+    if not ignore_script:
+        # standardise tags and get the most likely script if not given
+        desired_script = Language.get(desired).maximize().script
+        available_script = Language.get(available).maximize().script
+        if desired_script != available_script:
+            return False
+
     # find minimum tag distance to avoid asymmetric distances
     td = tag_distance(desired, available, ignore_script)
     td_reversed = tag_distance(available, desired, ignore_script)
