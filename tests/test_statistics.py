@@ -193,3 +193,18 @@ def test_supported_only_with_no_supported_golds_raises():
     with pytest.raises(ValueError, match="supported"):
         lideval = LangIdEval(["en"], ["en"], supported_languages=["fr"])
         lideval.precision(supported_languages_only=True)
+
+
+def test_unattributed_counts_wrong_preds_with_no_false_positive():
+    """A wrong pred close to no gold label is counted as unattributed."""
+    # ja is not close to any gold label, so no class gets the false positive
+    lideval = LangIdEval(["en", "en"], ["en", "ja"])
+    assert lideval.stats_lookup["en"].unattributed_count == 1
+
+
+def test_attributed_wrong_pred_is_not_unattributed():
+    """A wrong pred that becomes a false positive is not unattributed."""
+    # fr is a gold label, so the wrong fr pred is a false positive for fr
+    lideval = LangIdEval(["en", "fr"], ["fr", "fr"])
+    assert lideval.stats_lookup["en"].unattributed_count == 0
+    assert lideval.stats_lookup["fr"].false_positive_count == 1

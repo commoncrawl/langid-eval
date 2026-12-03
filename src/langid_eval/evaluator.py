@@ -159,8 +159,11 @@ class LangIdEval:
             # (never g itself, because the pred didn't match g)
             else:
                 matched_gold = self._closest_tag_match(p, gold_labels, fp_cache)
-                if matched_gold is not None:
+                if matched_gold is None:
+                    lookup[g].unattributed_count += 1
+                else:
                     lookup[matched_gold].false_positive_count += 1
+
                 lookup[g].wrong_preds.update([p])
 
         # iterate over stats for each gold class to calculate true and false negatives

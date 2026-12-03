@@ -89,6 +89,9 @@ class LangStats:
         `gold_label`).
     wrong_preds : Counter[str]
         Non-matching predicted labels for items with this gold label.
+    unattributed_count : int
+        Count of items with this gold label that did not count as a true
+        positive or a false positive for any gold label.
     precision : float
         Language class precision (see `calc_precision`).
     recall : float
@@ -107,6 +110,7 @@ class LangStats:
     false_negative_count: int = field(default=0)
     matching_preds: Counter[str] = field(default_factory=Counter)
     wrong_preds: Counter[str] = field(default_factory=Counter)
+    unattributed_count: int = field(default=0)
     precision: float = field(default=0.0)
     recall: float = field(default=0.0)
     f1: float = field(default=0.0)
