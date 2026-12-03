@@ -1,8 +1,8 @@
 """Define matches and provide language identification evaluation."""
 
 from functools import lru_cache
-from langcodes import tag_distance, closest_match, Language
-from typing import List, Literal, Sequence, Tuple, overload
+from langcodes import tag_distance, Language
+from typing import List, Literal, Sequence, overload
 
 from .language_stats import LangStats, average_lang_stats
 from .report import build_report_dict, format_report
@@ -33,7 +33,6 @@ def tag_match(
         True if the tags are within `max_tag_distance` of each other. Always
         False if only one of them is undetermined (`und`).
     """
-
     desired_obj = Language.get(desired)
     available_obj = Language.get(available)
 
@@ -59,50 +58,6 @@ def tag_match(
     td = tag_distance(desired, available, ignore_script)
     td_reversed = tag_distance(available, desired, ignore_script)
     return min(td, td_reversed) <= max_tag_distance
-
-
-def closest_match_with_caching(
-    desired_language: str | Language,
-    supported_languages: Sequence[str],
-    cache: dict[str, Tuple[str, int]],
-    max_distance: int,
-    ignore_script: bool,
-) -> Tuple[str, int]:
-    """Calculate `closest_match` from `langcodes`, storing prior results in `cache`.
-
-    Parameters
-    ----------
-    desired_language : str | Language
-        The language which needs a match.
-    supported_languages : Sequence[str]
-        The languages available as matches.
-    cache : dict[str, Tuple[str, int]]
-        A cache to store pre-computed matches and their distances (changed in place).
-    max_distance : int
-        The maximum distance between languages allowed for matches.
-    ignore_script : bool
-        If True, ignore script subtags when matching.
-
-    Returns
-    -------
-    Tuple[str, int]
-        The closest match and distance or ("und", 1000) if no match.
-    """
-    if not isinstance(desired_language, str):
-        desired_language = str(desired_language)  # in case it's Language
-    if desired_language.startswith("und"):
-        return ("und", 1000)  # assume "und" is never in the gold
-    if desired_language in cache:
-        return cache[desired_language]
-    else:
-        # note cache may contain ('und', 1000) if no match
-        cache[desired_language] = closest_match(
-            desired_language,
-            supported_languages,
-            max_distance,
-            ignore_script,
-        )
-        return cache[desired_language]
 
 
 class LangIdEval:
@@ -141,7 +96,7 @@ class LangIdEval:
         supported_languages: Sequence[str] = (),
     ) -> None:
 
-        # too high tag_distances allow languages which aren't really "the same"
+        # too high tag_distances allow matches which aren't really "the same"
         if max_tag_distance >= MAX_TAG_DISTANCE_LIMIT:
             raise ValueError(
                 f"max_tag_distance must be less than {MAX_TAG_DISTANCE_LIMIT} "
@@ -187,25 +142,19 @@ class LangIdEval:
         gold_labels = sorted(lookup.keys())
         # lookup is initialised, now counts can be calculated
         # local to this call, unlike lru_cache
-        closest_match_cache: dict[str, Tuple[str, int]] = dict()
+        fp_cache: dict[str, str | None] = dict()
         for g, p in zip(golds, preds, strict=True):
             # true positive: the tags are close enough to match
             if tag_match(p, g, self.ignore_script, self.max_tag_distance):
                 lookup[g].true_positive_count += 1
                 lookup[g].matching_preds.update([p])
 
-            # false positive: find gold closest to prediction, up to a max tag distance
-            # this approach relies heavily on langcodes' idea of closeness
+            # false positive: charge the closest gold label the pred *does* match
+            # (never g itself, because the pred didn't match g)
             else:
-                closest_gold, dist = closest_match_with_caching(
-                    p,
-                    gold_labels,
-                    closest_match_cache,
-                    max_distance=self.max_tag_distance,
-                    ignore_script=self.ignore_script,
-                )
-                if dist <= self.max_tag_distance:
-                    lookup[closest_gold].false_positive_count += 1
+                matched_gold = self._closest_tag_match(p, gold_labels, fp_cache)
+                if matched_gold is not None:
+                    lookup[matched_gold].false_positive_count += 1
                 lookup[g].wrong_preds.update([p])
 
         # iterate over stats for each gold class to calculate true and false negatives
@@ -227,10 +176,57 @@ class LangIdEval:
             stats.fpr = stats.calc_fpr()
         return lookup
 
+    def _closest_tag_match(
+        self, tag: str, candidates: Sequence[str], cache: dict[str, str | None]
+    ) -> str | None:
+        """Find the candidate that `tag` matches most closely, if any.
+
+        Uses `tag_match`, so all matching in the evaluator follows the same
+        rules (`tag_match` is symmetric, so the argument order doesn't matter).
+
+        Parameters
+        ----------
+        tag : str
+            The language tag which needs a match.
+        candidates : Sequence[str]
+            The language tags available as matches.
+        cache : dict[str, str | None]
+            Prior results (changed in place).
+
+        Returns
+        -------
+        str | None
+            The closest matching candidate, or None if nothing matches. Ties go
+            to an exact string match, then to the earliest in `candidates`.
+        """
+        if tag not in cache:
+            matches = [
+                c
+                for c in candidates
+                if tag_match(tag, c, self.ignore_script, self.max_tag_distance)
+            ]
+            cache[tag] = min(
+                matches,
+                key=lambda c: (
+                    min(
+                        tag_distance(tag, c, self.ignore_script),
+                        tag_distance(c, tag, self.ignore_script),
+                    ),
+                    # ties: exact string match first, then earliest candidate
+                    # (min keeps the first of equal keys)
+                    c != tag,
+                ),
+                default=None,
+            )
+        return cache[tag]
+
     def _filter_to_supported(
         self, golds: List[str], preds: List[str]
     ) -> tuple[List[str], List[str]]:
-        """Filter results to those where the gold is close to a supported language.
+        """Filter results to those where the gold matches a supported language.
+
+        Items are kept or dropped by their gold label only, so a wrong
+        prediction on a dropped item is never counted as a false positive.
 
         Parameters
         ----------
@@ -246,21 +242,50 @@ class LangIdEval:
         """
         filtered_golds, filtered_preds = [], []
         # local to this call, unlike lru_cache
-        closest_match_cache: dict[str, Tuple[str, int]] = dict()
+        supported_cache: dict[str, str | None] = dict()
         for g, p in zip(golds, preds, strict=True):
             # logic here: we only want gold labels with a supported match
-            closest_supported, dist = closest_match_with_caching(
-                g,
-                self.supported_languages,
-                closest_match_cache,
-                max_distance=self.max_tag_distance,
-                ignore_script=self.ignore_script,
-            )
-            if dist <= self.max_tag_distance:
+            if (
+                self._closest_tag_match(g, self.supported_languages, supported_cache)
+                is not None
+            ):
                 filtered_golds.append(g)
                 filtered_preds.append(p)
         assert len(filtered_golds) == len(filtered_preds)  # I am paranoid
         return filtered_golds, filtered_preds
+
+    def _get_lookup(self, supported_languages_only: bool) -> dict[str, LangStats]:
+        """Return the per-class statistics to report on.
+
+        Parameters
+        ----------
+        supported_languages_only : bool
+            Use only items whose gold label matches a supported language.
+
+        Returns
+        -------
+        dict[str, LangStats]
+            Per-language statistics keyed by gold label.
+
+        Raises
+        ------
+        ValueError
+            If `supported_languages_only` is True but no `supported_languages`
+            were given when constructing `LangIdEval`, or none of the gold
+            labels match a supported language.
+        """
+        if not supported_languages_only:
+            return self.stats_lookup
+        if self.supported_stats_lookup is None:
+            raise ValueError(
+                "No supported_languages given when constructing LangIdEval()"
+            )
+        if not self.supported_stats_lookup:
+            raise ValueError(
+                "No gold labels match the supported_languages given when "
+                "constructing LangIdEval()"
+            )
+        return self.supported_stats_lookup
 
     def _compute_metric(
         self,
@@ -292,20 +317,14 @@ class LangIdEval:
         ------
         ValueError
             If `supported_languages_only` is True but no `supported_languages`
-            were given when constructing `LangIdEval`.
+            were given when constructing `LangIdEval`, or none of the gold
+            labels match a supported language.
         NotImplementedError
             If `by_class` is False and `average` is not "macro", "micro" or
             "weighted".
         """
+        stats = list(self._get_lookup(supported_languages_only).values())
         # returning stats by class means that no average need be calculated
-        if supported_languages_only:
-            if self.supported_stats_lookup is None:
-                raise ValueError(
-                    "No supported_languages given when constructing LangIdEval()"
-                )
-            stats = list(self.supported_stats_lookup.values())
-        else:
-            stats = list(self.stats_lookup.values())
         if by_class:
             return {s.gold_label: getattr(s, metric) for s in stats}
         return average_lang_stats(metric, stats, average)
@@ -355,7 +374,8 @@ class LangIdEval:
         ------
         ValueError
             If `supported_languages_only` is True but no `supported_languages`
-            were given when constructing `LangIdEval`.
+            were given when constructing `LangIdEval`, or none of the gold
+            labels match a supported language.
         NotImplementedError
             If `by_class` is False and `average` is not "macro", "micro" or
             "weighted".
@@ -408,7 +428,8 @@ class LangIdEval:
         ------
         ValueError
             If `supported_languages_only` is True but no `supported_languages`
-            were given when constructing `LangIdEval`.
+            were given when constructing `LangIdEval`, or none of the gold
+            labels match a supported language.
         NotImplementedError
             If `by_class` is False and `average` is not "macro", "micro" or
             "weighted".
@@ -461,7 +482,8 @@ class LangIdEval:
         ------
         ValueError
             If `supported_languages_only` is True but no `supported_languages`
-            were given when constructing `LangIdEval`.
+            were given when constructing `LangIdEval`, or none of the gold
+            labels match a supported language.
         NotImplementedError
             If `by_class` is False and `average` is not "macro", "micro" or
             "weighted".
@@ -512,7 +534,8 @@ class LangIdEval:
         ------
         ValueError
             If `supported_languages_only` is True but no `supported_languages`
-            were given when constructing `LangIdEval`.
+            were given when constructing `LangIdEval`, or none of the gold
+            labels match a supported language.
         NotImplementedError
             If `by_class` is False and `average` is not "macro", "micro" or
             "weighted".
@@ -565,17 +588,10 @@ class LangIdEval:
         ------
         ValueError
             If `supported_languages_only` is True but no `supported_languages`
-            were given when constructing `LangIdEval`.
+            were given when constructing `LangIdEval`, or none of the gold
+            labels match a supported language.
         """
-        lookup = (
-            self.supported_stats_lookup
-            if supported_languages_only
-            else self.stats_lookup
-        )
-        if lookup is None:
-            raise ValueError(
-                "No supported_languages given when constructing LangIdEval()"
-            )
+        lookup = self._get_lookup(supported_languages_only)
         report_dict = build_report_dict(list(lookup.values()))
         if output_dict:
             return report_dict
