@@ -8,6 +8,7 @@ from langid_eval.evaluator import tag_match
         # 0: equivalent codes after normalisation
         ("en", "eng", 0, True),
         ("es", "spa", 0, True),
+        ("eng_Latn", "en", 0, True),
         # 5 (default): regional differences
         ("en-GB", "en-US", 5, True),
         ("es-MX", "es-AR", 5, True),
