@@ -16,6 +16,8 @@ def tag_match(
 ) -> bool:
     """Check if two language tags are close enough to count as the same language.
 
+    Matches do not depend on the order of `desired`/`available`.
+
     Parameters
     ----------
     desired : str
@@ -63,7 +65,8 @@ def tag_match(
 class LangIdEval:
     """Evaluate language identification with fuzzy matching of language tags.
 
-    Tags match if their `langcodes` tag distance is at most `max_tag_distance`.
+    Matches are calculated based on the `langcodes` tag distance in both directions.
+    Tags match if the minimum of the two distances is at most `max_tag_distance`.
 
     Parameters
     ----------
