@@ -1,10 +1,16 @@
+"""Tests for LangIdEval metrics."""
+
 import pytest
 from langid_eval import LangIdEval
 
+
 @pytest.fixture
 def example_langid_eval():
-    inputs_dict = {'golds': ["en", "en", "es", "ar", "zh", "fr", "fr", "es"],
-             'preds': ["en-GB", "fr", "es-MX", "arb", "cmn", "fr", "fra", "fr"]}
+    """Small mixed example with a supported-language subset."""
+    inputs_dict = {
+        "golds": ["en", "en", "es", "ar", "zh", "fr", "fr", "es"],
+        "preds": ["en-GB", "fr", "es-MX", "arb", "cmn", "fr", "fra", "fr"],
+    }
     lideval = LangIdEval(
         inputs_dict["golds"],
         inputs_dict["preds"],
@@ -13,7 +19,8 @@ def example_langid_eval():
         # fra and cmn test fuzzy matching; de isn't in the golds;
         # en and ar items are dropped, taking the en->fr false positive with them,
         # while the es->fr false positive survives
-        supported_languages=["fra", "cmn", "es", "de"])
+        supported_languages=["fra", "cmn", "es", "de"],
+    )
     return lideval
 
 
@@ -22,51 +29,63 @@ SUBSET_IDS = ["all", "supported"]
 
 
 @pytest.mark.parametrize(
-    "supported_only, expected", [(False, 1/2), (True, 5/9)], ids=SUBSET_IDS
+    "supported_only, expected", [(False, 1 / 2), (True, 5 / 9)], ids=SUBSET_IDS
 )
 def test_precision_example(example_langid_eval, supported_only, expected):
+    """Check precision."""
     lideval = example_langid_eval
     result = lideval.precision(supported_languages_only=supported_only)
     assert result == pytest.approx(expected)
 
+
 @pytest.mark.parametrize(
-    "supported_only, expected", [(False, 3/5), (True, 2/3)], ids=SUBSET_IDS
+    "supported_only, expected", [(False, 3 / 5), (True, 2 / 3)], ids=SUBSET_IDS
 )
 def test_recall_example(example_langid_eval, supported_only, expected):
+    """Check recall."""
     lideval = example_langid_eval
     result = lideval.recall(supported_languages_only=supported_only)
     assert result == pytest.approx(expected)
 
+
 @pytest.mark.parametrize(
-    "supported_only, expected", [(False, 8/15), (True, 3/5)], ids=SUBSET_IDS
+    "supported_only, expected", [(False, 8 / 15), (True, 3 / 5)], ids=SUBSET_IDS
 )
 def test_f1_example(example_langid_eval, supported_only, expected):
+    """Check F1."""
     lideval = example_langid_eval
     result = lideval.f1(supported_languages_only=supported_only)
     assert result == pytest.approx(expected)
 
+
 @pytest.mark.parametrize(
-    "supported_only, expected", [(False, 1/15), (True, 1/9)], ids=SUBSET_IDS
+    "supported_only, expected", [(False, 1 / 15), (True, 1 / 9)], ids=SUBSET_IDS
 )
 def test_fpr_example(example_langid_eval, supported_only, expected):
+    """Check false positive rate."""
     lideval = example_langid_eval
     result = lideval.fpr(supported_languages_only=supported_only)
     assert result == pytest.approx(expected)
 
+
 @pytest.mark.parametrize(
-        "supported_only, av_name, av_value",
-        [
-            (False, "weighted", 5/12),
-            (False, "micro", 4/7),
-            (False, "macro", 8/15),
-            (True, "weighted", 13/25),
-            (True, "micro", 2/3),
-            (True, "macro", 3/5),
-        ],
-        ids=[f"{subset}-{av}" for subset in SUBSET_IDS
-             for av in ["weighted", "micro", "macro"]],
+    "supported_only, av_name, av_value",
+    [
+        (False, "weighted", 5 / 12),
+        (False, "micro", 4 / 7),
+        (False, "macro", 8 / 15),
+        (True, "weighted", 13 / 25),
+        (True, "micro", 2 / 3),
+        (True, "macro", 3 / 5),
+    ],
+    ids=[
+        f"{subset}-{av}"
+        for subset in SUBSET_IDS
+        for av in ["weighted", "micro", "macro"]
+    ],
 )
 def test_different_averages(example_langid_eval, supported_only, av_name, av_value):
+    """Check F1 under each averaging method."""
     result = example_langid_eval.f1(
         average=av_name, supported_languages_only=supported_only
     )
@@ -74,11 +93,12 @@ def test_different_averages(example_langid_eval, supported_only, av_name, av_val
 
 
 @pytest.mark.parametrize(
-    "supported_only, expected", [(False, 1/2), (True, 2/3)], ids=SUBSET_IDS
+    "supported_only, expected", [(False, 1 / 2), (True, 2 / 3)], ids=SUBSET_IDS
 )
 def test_filtering_drops_false_positives_from_unsupported_items(
     example_langid_eval, supported_only, expected
 ):
+    """Unsupported items' false positives are filtered out."""
     # fr gets false positives from the en and es items; only the es one
     # survives filtering, because en isn't supported
     result = example_langid_eval.precision(
@@ -88,6 +108,7 @@ def test_filtering_drops_false_positives_from_unsupported_items(
 
 
 def test_wrong_pred_is_not_false_positive_for_its_own_gold():
+    """A wrong pred is not a false positive for its own gold."""
     # sr-Cyrl doesn't match sr-Latn when scripts count, but langcodes puts them
     # within tag distance 5, so the wrong pred must not be charged back to sr-Latn
     lideval = LangIdEval(
@@ -102,6 +123,7 @@ def test_wrong_pred_is_not_false_positive_for_its_own_gold():
 
 
 def test_script_mismatch_does_not_affect_false_positives_for_later_items():
+    """A script mismatch does not leak into later items."""
     # the first item has a script mismatch; the second is a genuine
     # false positive for sr-Latn and must still be attributed to it
     lideval = LangIdEval(
@@ -116,14 +138,15 @@ def test_script_mismatch_does_not_affect_false_positives_for_later_items():
 
 @pytest.mark.parametrize(
     "supported_only, expected_classes",
-    [(False, ['ar', 'en', 'es', 'fr', 'zh']), (True, ['es', 'fr', 'zh'])],
+    [(False, ["ar", "en", "es", "fr", "zh"]), (True, ["es", "fr", "zh"])],
     ids=SUBSET_IDS,
 )
 def test_report_includes_all_classes_and_averages(
     example_langid_eval, supported_only, expected_classes
 ):
+    """Report lists every class plus the averages."""
     lideval = example_langid_eval
-    expected_keys = expected_classes + ['macro avg', 'micro avg', 'weighted avg']
+    expected_keys = expected_classes + ["macro avg", "micro avg", "weighted avg"]
     report = lideval.classification_report(
         supported_languages_only=supported_only, output_dict=True
     )
@@ -150,6 +173,7 @@ def test_report_includes_all_classes_and_averages(
 def test_supported_filter_agrees_with_tag_match(
     gold, supported, ignore_script, max_tag_distance, expected_kept
 ):
+    """Supported-language filter matches tag_match."""
     # "fr" is padding so the filtered lookup is never empty
     lideval = LangIdEval(
         [gold, "fr"],
@@ -162,6 +186,7 @@ def test_supported_filter_agrees_with_tag_match(
 
 
 def test_supported_only_with_no_supported_golds_raises():
+    """No supported golds raises ValueError."""
     # construction is inside the block so the error can be raised either
     # when building the filtered lookup or when asking for a metric;
     # match is needed because StatisticsError (from fmean) is a ValueError too
