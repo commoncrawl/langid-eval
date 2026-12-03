@@ -163,7 +163,6 @@ class LangIdEval:
                     lookup[g].unattributed_count += 1
                 else:
                     lookup[matched_gold].false_positive_count += 1
-
                 lookup[g].wrong_preds.update([p])
 
         # iterate over stats for each gold class to calculate true and false negatives
