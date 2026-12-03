@@ -1,11 +1,12 @@
 [project]
 name = "langid-eval"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tuneable fuzzy matching for language identification evaluation"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "langcodes>=3.5.1",
+    "language-data>=1.4.0",
 ]
 
 [project.scripts]
