@@ -42,12 +42,10 @@ def tag_match(
         if (desired_obj.language is None) ^ (available_obj.language is None):
             return False  # only one is und, so no match
         elif ignore_script:
-                return True  # both should be und
+            return True  # both should be und
         else:
-            return desired_obj.script == available_obj.script 
-    
+            return desired_obj.script == available_obj.script
 
-    
     # differences in script cause unexpected behaviour in tag_distance
     # solution: we handle script separately, with no match between different scripts
     if not ignore_script:
