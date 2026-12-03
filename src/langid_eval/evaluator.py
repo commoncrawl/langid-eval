@@ -96,13 +96,19 @@ class LangIdEval:
         supported_languages: Sequence[str] = (),
     ) -> None:
 
+        if len(golds) == 0 or len(preds) == 0:
+            raise ValueError("gold and prediction lists cannot be empty")
+        if len(golds) != len(preds):
+            raise ValueError(
+                "golds and preds must be the same length "
+                f"(received {len(golds)} and {len(preds)})"
+            )
         # too high tag_distances allow matches which aren't really "the same"
         if max_tag_distance >= MAX_TAG_DISTANCE_LIMIT:
             raise ValueError(
                 f"max_tag_distance must be less than {MAX_TAG_DISTANCE_LIMIT} "
                 f"(received {max_tag_distance})"
             )
-
         self.ignore_script = ignore_script
         self.max_tag_distance = max_tag_distance
         self.supported_languages = supported_languages
