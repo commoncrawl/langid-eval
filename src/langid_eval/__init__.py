@@ -2,9 +2,9 @@
 
 import argparse
 from .language_stats import LangStats
-from .evaluator import LangIdEval, tag_match, closest_match_with_caching
+from .evaluator import LangIdEval, tag_match
 
-__all__ = ["LangStats", "LangIdEval", "tag_match", "closest_match_with_caching"]
+__all__ = ["LangStats", "LangIdEval", "tag_match"]
 
 
 def parse_args() -> argparse.Namespace:
