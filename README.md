@@ -57,9 +57,11 @@ Three constructor arguments to `LangIdEval` affect how matches are defined:
 
 `langid-eval` uses the `tag_distance` function from the `langcodes` package to adjust the strictness of the match. The original function returns a number from 0 to 134 indicating the distance between the language the user desires and a supported language. This distance is intended as a measure of likely language acceptability; that is, given a user understands one language, how likely is it that the other will be acceptable to them? The distance data comes from CLDR v38.1 and involves a lot of judgment calls made by the Unicode Consortium. For this reason, it is not a true metric, but rather should be taken as indicative. For more explanation and examples, see the [docstring of `tag_distance`](https://github.com/georgkrause/langcodes/blob/4701cd34cc607c4ffcd2ed675f03b1d6529398da/langcodes/__init__.py#L1655).
 
-`langid-eval` makes some alterations to the original `tag_distance` function to make it suitable for fuzzy language identification evaluation. The library enforces `max_tag_distance<20`, because language pairs at distances above this are unlikely to be considered "the same" language. In addition, `langid-eval` calculates matches based on the minimum tag distance between pairs, since the distances calculated by `langcodes` are not always symmetric. 
+`langid-eval` makes some alterations to the original `tag_distance` function to make it suitable for fuzzy language identification evaluation. The library enforces `max_tag_distance<20`, because language pairs at distances above this are unlikely to be considered "the same" language. In addition, `langid-eval` calculates matches based on the minimum tag distance between pairs, since the distances calculated by `langcodes` are not always symmetric.
 
-As a rule of thumb, a value of 0 matches codes that langcodes treats as the same language after normalisation. This includes some macrolanguages and their main individual language, for example zh and cmn, or ar and arb. 5 (the default) allows for regional differences, and 10-15 matches other individual languages to their macrolanguage, for example arz and ar. A full list of distance interpretations is available in [the langcodes repository](https://github.com/georgkrause/langcodes#comparing-and-matching-languages). In case of unexpected behaviour, please raise an issue in this repository.
+As a rule of thumb, a value of 0 matches codes that langcodes treats as the same language after normalisation. This includes some macrolanguages and their main individual language, for example zh and cmn, or ar and arb. 5 (the default) allows for regional differences, and 10-15 matches other individual languages to their macrolanguage, for example arz and ar.
+
+A full list of distance interpretations is available in [the langcodes repository](https://github.com/georgkrause/langcodes#comparing-and-matching-languages). In case of unexpected behaviour, please raise an issue in this repository.
 
 ### Handling `und`
 
@@ -78,6 +80,7 @@ Full parameter details are in the docstrings, e.g. `help(LangIdEval.f1)`.
 | `LangIdEval(golds, preds, ignore_script=True, max_tag_distance=5, supported_languages=())` | Evaluate predicted labels against gold labels. See [How matching works](#how-matching-works). |
 | `.precision()`, `.recall()`, `.f1()`, `.fpr()` | Overall metric (`average="macro"`, `"micro"` or `"weighted"`) or per language (`by_class=True`). Use `supported_languages_only=True` to evaluate on supported languages only. |
 | `.classification_report(supported_languages_only=False, output_dict=False, digits=4)` | sklearn-style per-language report, as a string or a dict (`output_dict=True`). |
+| `.stats_lookup` | Per-language counts (`LangStats`) for each gold label (e.g. `true_positive`, `false_negative`, `unattributed_count`) |
 
 ## Citation
 
