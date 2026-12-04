@@ -98,3 +98,18 @@ def test_matching_is_symmetric(desired, available, ignore_script, max_tag_distan
 def test_ignore_script_when_required(desired, available, ignore_script, expected):
     """Check the ignore_script flag."""
     assert tag_match(desired, available, ignore_script, 5) == expected
+
+
+@pytest.mark.parametrize(
+    "desired, available",
+    [
+        ("cjs", "cjs_Cyrl"),
+        ("cmn", "cmn_Hant"),
+        ("zho", "zho_Hant"),
+        ("azb", "azb_Arab"),
+        ("pbt", "pbt_Arab"),
+    ],
+)
+def test_pairs_should_match_when_ignore_script_is_true(desired, available):
+    """Check that ignore script works with specified non-default scripts."""
+    assert tag_match(desired, available, ignore_script=True, max_tag_distance=0)
