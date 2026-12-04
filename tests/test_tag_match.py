@@ -2,6 +2,7 @@
 
 import pytest
 from langid_eval.evaluator import tag_match
+from langid_eval import LangIdEval
 
 
 @pytest.mark.parametrize(
@@ -113,3 +114,13 @@ def test_ignore_script_when_required(desired, available, ignore_script, expected
 def test_pairs_should_match_when_ignore_script_is_true(desired, available):
     """Check that ignore script works with specified non-default scripts."""
     assert tag_match(desired, available, ignore_script=True, max_tag_distance=0)
+
+
+def test_closest_match_assigns_false_positive_correctly():
+    """Check that _closest_match assigns the false positive to the correct label."""
+    golds = ["cmn_Hant", "zh", "en"]
+    preds = ["cmn_Hant", "zh", "cmn"]
+    # ignoring script, so pred 'cmn' should be closest to gold 'cmn_Hant'
+    lideval = LangIdEval(golds, preds, ignore_script=True, max_tag_distance=0)
+    assert lideval.stats_lookup["cmn_Hant"].false_positive_count == 1
+    assert lideval.stats_lookup["zh"].false_positive_count == 0

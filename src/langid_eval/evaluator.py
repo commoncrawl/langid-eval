@@ -10,6 +10,19 @@ from .report import build_report_dict, format_report
 MAX_TAG_DISTANCE_LIMIT = 20
 
 
+@lru_cache(maxsize=None)
+def min_tag_distance(tag_a: str, tag_b: str, ignore_script: bool) -> int:
+    """Return the smaller of the two `langcodes` tag distances between two tags.
+
+    If `ignore_script` is True, scripts are removed first, as otherwise langcodes
+    fills in defaults which can cause bugs when calculating matches.
+    """
+    a, b = Language.get(tag_a), Language.get(tag_b)
+    if ignore_script:
+        a, b = a.update_dict({"script": None}), b.update_dict({"script": None})
+    return min(tag_distance(a, b), tag_distance(b, a))
+
+
 @lru_cache(maxsize=None)  # fine to have global cache here
 def tag_match(
     desired: str, available: str, ignore_script: bool, max_tag_distance: int
@@ -56,10 +69,7 @@ def tag_match(
         if desired_script != available_script:
             return False
 
-    # find minimum tag distance to avoid asymmetric distances
-    td = tag_distance(desired, available, ignore_script)
-    td_reversed = tag_distance(available, desired, ignore_script)
-    return min(td, td_reversed) <= max_tag_distance
+    return min_tag_distance(desired, available, ignore_script) <= max_tag_distance
 
 
 class LangIdEval:
@@ -192,8 +202,7 @@ class LangIdEval:
     ) -> str | None:
         """Find the candidate that `tag` matches most closely, if any.
 
-        Uses `tag_match`, so all matching in the evaluator follows the same
-        rules (`tag_match` is symmetric, so the argument order doesn't matter).
+        Candidate languages must be considered a match by tag_match function.
 
         Parameters
         ----------
@@ -210,6 +219,7 @@ class LangIdEval:
             The closest matching candidate, or None if nothing matches. Ties go
             to an exact string match, then to the earliest in `candidates`.
         """
+        # store all matches which tag_match considers viable
         if tag not in cache:
             matches = [
                 c
@@ -219,10 +229,7 @@ class LangIdEval:
             cache[tag] = min(
                 matches,
                 key=lambda c: (
-                    min(
-                        tag_distance(tag, c, self.ignore_script),
-                        tag_distance(c, tag, self.ignore_script),
-                    ),
+                    min_tag_distance(tag, c, self.ignore_script),
                     # ties: exact string match first, then earliest candidate
                     # (min keeps the first of equal keys)
                     c != tag,
