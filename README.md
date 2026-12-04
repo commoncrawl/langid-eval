@@ -43,6 +43,16 @@ Given two equal-length files of gold and predicted labels (one per line), print 
 langid-eval [--supported_langs_file SUPPORTED_LANGS_FILE] [--max_tag_distance MAX_TAG_DISTANCE] [--match_script] golds_file preds_file
 ```
 
+## API reference
+
+Full parameter details are in the docstrings, e.g. `help(LangIdEval.f1)`.
+
+| Name | Description |
+| :--- | :---------- |
+| `LangIdEval(golds, preds, ignore_script=True, max_tag_distance=5, supported_languages=())` | Evaluate predicted labels against gold labels. See [How matching works](#how-matching-works). |
+| `.precision()`, `.recall()`, `.f1()`, `.fpr()` | Overall metric (`average="macro"`, `"micro"` or `"weighted"`) or per language (`by_class=True`). Use `supported_languages_only=True` to evaluate on supported languages only. |
+| `.classification_report(supported_languages_only=False, output_dict=False, digits=4)` | sklearn-style per-language report, as a string or a dict (`output_dict=True`). |
+
 ## How matching works
 
 ### Arguments
@@ -68,16 +78,6 @@ The tag `und` (undetermined) marks examples where the predicting model (or the g
 ### Counting false positives
 
 Assuming a tag pair does not match, `langid-eval` compares the prediction against the other available gold labels to find the closest match within `max_tag_distance`. In case of a tie, an exact string match wins, then the gold label that comes first alphabetically. If no gold label is close enough, no false positive is counted and `unattributed_count` for the gold label in the tag pair is incremented.
-
-## API reference
-
-Full parameter details are in the docstrings, e.g. `help(LangIdEval.f1)`.
-
-| Name | Description |
-| :--- | :---------- |
-| `LangIdEval(golds, preds, ignore_script=True, max_tag_distance=5, supported_languages=())` | Evaluate predicted labels against gold labels. See [How matching works](#how-matching-works). |
-| `.precision()`, `.recall()`, `.f1()`, `.fpr()` | Overall metric (`average="macro"`, `"micro"` or `"weighted"`) or per language (`by_class=True`). Use `supported_languages_only=True` to evaluate on supported languages only. |
-| `.classification_report(supported_languages_only=False, output_dict=False, digits=4)` | sklearn-style per-language report, as a string or a dict (`output_dict=True`). |
 
 ## Citation
 
