@@ -20,6 +20,11 @@ build-backend = "uv_build"
 testpaths = ["tests"]
 
 [dependency-groups]
+analysis = [
+    "jupyter>=1.1.1",
+    "matplotlib>=3.11.2",
+    "pandas>=3.1.2",
+]
 dev = [
     "pytest>=9.1.1",
 ]
