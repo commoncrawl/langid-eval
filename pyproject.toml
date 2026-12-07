@@ -21,9 +21,11 @@ testpaths = ["tests"]
 
 [dependency-groups]
 analysis = [
+    "jinja2>=3.1.6",
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
     "pandas>=3.1.2",
+    "tabulate>=0.10.0",
 ]
 dev = [
     "pytest>=9.1.1",
