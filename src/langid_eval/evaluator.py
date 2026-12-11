@@ -157,7 +157,7 @@ class LangIdEval:
             # increment gold count, initialising label entry if absent
             if g not in lookup:
                 lookup[g] = LangStats(g)
-            lookup[g].gold_count += 1
+            lookup[g].support += 1
         gold_labels = sorted(lookup.keys())
         # lookup is initialised, now counts can be calculated
         # local to this call, unlike lru_cache
@@ -184,10 +184,10 @@ class LangIdEval:
             # true negatives:
             # (total overall) - (total in class) - (times it shouldn't have predicted)
             stats.true_negative_count = (
-                n_items - stats.gold_count - stats.false_positive_count
+                n_items - stats.support - stats.false_positive_count
             )
             # false negatives: (total in class) - (times model was right)
-            stats.false_negative_count = stats.gold_count - stats.true_positive_count
+            stats.false_negative_count = stats.support - stats.true_positive_count
 
         # counts are done, now update each lookup entry with summary statistics
         for stats in lookup.values():
