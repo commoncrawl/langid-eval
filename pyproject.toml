@@ -25,6 +25,7 @@ analysis = [
     "jupyter>=1.1.1",
     "matplotlib>=3.11.2",
     "pandas>=3.1.2",
+    "seaborn>=0.13.2",
     "tabulate>=0.10.0",
 ]
 dev = [
