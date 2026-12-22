@@ -6,6 +6,25 @@ app = marimo.App()
 with app.setup:
     # Initialization code that runs before all other cells
     import marimo as mo
+    from pathlib import Path
+    import pandas as pd
+    from langcodes import Language
+
+
+    DATASETS = {
+        "flores_dev": "FLORES+",
+        "smolsent_300": "SmolSent",
+        "udhr": "UDHR-LID",
+        "bibles_300": "Bibles",
+        "social_media_300": "Social Media",
+        "commonlid": "CommonLID",
+    }
+    MODELS = {
+        "cld2": "CLD2",
+        "funlangid": "FUN-LangID",
+        "GlotLID": "GlotLID",
+        "OpenLID-v2": "OpenLID-v2",
+    }
 
 
 @app.cell
@@ -27,9 +46,9 @@ def _():
     Table 2 uses the original 76 core languages throughout.
 
     #### 1. Load data
-    - [ ] Load golds and predictions for one model on one dataset; check the first rows
-    - [ ] Load golds and predictions for all models × datasets
-    - [ ] Load the original Ortiz Suárez et al. results
+    - [x] Load golds and predictions for one model on one dataset; check the first rows
+    - [x] Load golds and predictions for all models × datasets
+    - [x] Load the original Ortiz Suárez et al. results
 
     #### 2. Table 1: full test sets, no filtering
     - [ ] Macro F1 per model × dataset: langid-eval, max_tag_distance = 0
@@ -106,8 +125,71 @@ def _():
 
 @app.cell
 def _():
-    # load and preprocess data
+    # load evaluation data from commonlid-eval
+    RAW_DIR = Path("data/commonlid-raw")
+    _columns = ["idx", "text_hash", "correct", "pred", "pred_raw", "gold"]
+    _frames = []
+    for path in sorted(RAW_DIR.glob("*/*/predictions.jsonl")):
+        _df = pd.read_json(path, lines=True, dtype=False)[_columns]
+        _df["dataset"] = path.parts[-3]  # e.g. bibles_300
+        _df["model"] = path.parts[-2]  # e.g. cld2
+        _frames.append(_df)
+    raw_eval_data = pd.concat(_frames, ignore_index=True)
 
+    # join original, unprocessed gold labels (obtained from original datasets) to commonlid-eval 
+    gold = pd.concat(
+        pd.read_json(_p, lines=True, dtype=False).assign(dataset=_p.stem)
+        for _p in Path("data/gold_full").glob("*.jsonl")
+    )
+    _n_before = len(raw_eval_data)
+    raw_eval_data = raw_eval_data.merge(
+        gold[["dataset", "idx", "gold"]],
+        on=["dataset", "idx"],
+        suffixes=("", "_raw"),
+        validate="many_to_one",
+    )
+    assert len(raw_eval_data) == _n_before, "rows lost in merge"
+
+    return (raw_eval_data,)
+
+
+@app.cell
+def _(raw_eval_data):
+    # remove fasttext prefix from raw predictions
+    raw_eval_data["pred_raw"] = raw_eval_data["pred_raw"].str.removeprefix("__label__")
+    # pandas mistook `nan` language code (Min Nan Chinese) as `NaN` (not a number) - fix gold labels
+    raw_eval_data.loc[raw_eval_data["gold_raw"].str.startswith("nan"), "gold"] = "nan"
+
+    # preprocess `nan` in preds (leave "pred_raw" unchanged)
+
+    # CLD2 `und` is expressed either as 'un' or 'xx-'
+    raw_eval_data.loc[(raw_eval_data["pred_raw"]=="un") | (raw_eval_data["pred_raw"].str.startswith("xx-")), "pred"] = "und"
+    # commonlid eval converts undefined predictions to NaN - convert back
+    raw_eval_data.loc[raw_eval_data["pred_raw"].isna(), "pred"] = "und"
+    # sometimes `und` is not copied to pred
+    raw_eval_data.loc[raw_eval_data["pred_raw"]=="und", "pred"] = "und"
+
+    # why are there still NaN predictions?
+    _remaining_nan_counts = raw_eval_data[raw_eval_data["pred"].isna()][["model", "pred", "pred_raw"]].value_counts(dropna=False)
+    if len(_remaining_nan_counts):
+        print("Among the predictions where the label is NaN...")
+        for (_model, _pred, _pred_raw), _n in _remaining_nan_counts.items():
+            print(f"\t- {_n} raw predictions of {Language.get(_pred_raw).display_name()} ({_pred_raw}, {_model}).")
+        print("All of these labels will be replaced with `und`, to match what the original paper did.")
+
+    raw_eval_data.loc[raw_eval_data["pred"].isna(), "pred"] = "und"
+    assert len(raw_eval_data.loc[raw_eval_data["pred"].isna()]) == 0, "still NaNs left in pred"
+    return
+
+
+@app.cell
+def _(raw_eval_data):
+    raw_eval_data
+    return
+
+
+@app.cell
+def _():
     return
 
 
