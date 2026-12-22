@@ -37,8 +37,8 @@ def average_lang_stats(
     if average == "macro":
         return fmean([getattr(s, metric) for s in stats])
     elif average == "weighted":
-        total = sum(s.gold_count for s in stats)  # to cover reporting on a subset
-        return sum([getattr(s, metric) * s.gold_count for s in stats]) / total
+        total = sum(s.support for s in stats)  # to cover reporting on a subset
+        return sum([getattr(s, metric) * s.support for s in stats]) / total
     elif average == "micro":
         # micro requires recalculating totals because each result counts equally
         tp = sum(s.true_positive_count for s in stats)
@@ -72,7 +72,7 @@ class LangStats:
     ----------
     gold_label : str
         The gold language label.
-    gold_count : int
+    support : int
         Number of items with the gold label (the support).
     true_positive_count : int
         Count of items where the predicted label matched this gold label.
@@ -103,7 +103,7 @@ class LangStats:
     """
 
     gold_label: str
-    gold_count: int = field(default=0)
+    support: int = field(default=0)
     true_positive_count: int = field(default=0)
     true_negative_count: int = field(default=0)
     false_positive_count: int = field(default=0)
@@ -131,7 +131,7 @@ class LangStats:
         Raises
         ------
         ZeroDivisionError
-            If `gold_count` is zero.
+            If `support` is zero.
         """
         # zero division error would indicate something more fundamentally wrong
         return self.true_positive_count / (

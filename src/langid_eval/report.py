@@ -23,7 +23,7 @@ def build_report_dict(stats: Sequence[LangStats]) -> dict[str, dict[str, float]]
         entries for the macro, micro and weighted averages.
     """
     stats = sorted(stats, key=lambda s: s.gold_label)
-    num_items = sum(s.gold_count for s in stats)
+    num_items = sum(s.support for s in stats)
     # add lang-level stats to report
     report = {
         entry.gold_label: {
@@ -31,7 +31,7 @@ def build_report_dict(stats: Sequence[LangStats]) -> dict[str, dict[str, float]]
             "recall": entry.recall,
             "f1-score": entry.f1,
             "fpr": entry.fpr,
-            "support": entry.gold_count,
+            "support": entry.support,
         }
         for entry in stats
     }
