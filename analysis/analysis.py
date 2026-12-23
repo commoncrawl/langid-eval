@@ -52,9 +52,9 @@ def _():
     - [x] Load the original Ortiz Suárez et al. results
 
     #### 2. Table 1: full test sets, no filtering
-    - [ ] Macro F1 per model × dataset: langid-eval, max_tag_distance = 0
-    - [ ] Macro F1 per model × dataset: langid-eval, max_tag_distance = 5
-    - [ ] Differences from the original results
+    - [x] Macro F1 per model × dataset: langid-eval, max_tag_distance = 0
+    - [x] Macro F1 per model × dataset: langid-eval, max_tag_distance = 5
+    - [x] Differences from the original results
 
     #### 3. Table 2: filtered to 76 core languages
     - [ ] F1 and FPR: langid-eval, filter then score (default), max_tag_distance = 5
@@ -305,6 +305,27 @@ def _(build_combined_f1_table, calc_f1_langid_eval, groups, os_f1_results):
 
 
 @app.cell
+def _(raw_eval_data):
+    # find what new labels in CommonLID match for OpenLID-v2 
+    _openlid_og_misses = raw_eval_data.loc[
+        (raw_eval_data["model"]=="OpenLID-v2") & (~raw_eval_data["correct"]) & (raw_eval_data["dataset"]=="commonlid"), ["correct", "pred", "pred_raw", "gold", "gold_raw"]]
+    _openlid_og_misses["lideval_match"] = _openlid_og_misses.apply(
+        lambda row: tag_match(row["gold_raw"], row["pred_raw"], ignore_script=True, max_tag_distance=5), axis=1)
+    _openlid_og_misses[_openlid_og_misses["lideval_match"]][["gold_raw", "pred_raw"]].value_counts()
+    return
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    - The scores calculated using `langid-eval` and from the original analysis rank the models the same, but some scores differ significantly.
+    - Mostly the scores calculated using `langid-eval` are higher because the tool finds matches missed by the manual mapping in the original analysis. Looking at the largest increase (OpenLID-v2 on CommonLID, 12.0 points), the top 5 gold/pred pairs that match under lideval are uzb/uzn_Latn, msa/zsm_Latn, fas/pes_Arab, ara/arb_Arab, zho/cmn_Hans. In each case, the gold is labelled at the macrolanguage level and the prediciton is the most prominent microlanguage in the family. In practice, models and classifiers make different decisions about the granularity at which they choose to match so the distinction in labels does not necessarily signify a difference in language.
+    - The original analysis collapsed gold classes with different scripts into one class (e.g. the Bibles dataset contains 16 different scripts for Sanskirt). This means that the average is taken over fewer classes, making them not directly comparable.
+    """)
+    return
+
+
+@app.cell
 def _(build_combined_f1_table, calc_f1_langid_eval, groups, os_f1_results):
     # build combined F1 table for original results and those with max_tag_distance=0 (for appendix?)
     langid_eval_mtd_0_f1_results = groups.apply(calc_f1_langid_eval, max_tag_distance=0)
@@ -312,8 +333,19 @@ def _(build_combined_f1_table, calc_f1_langid_eval, groups, os_f1_results):
     return
 
 
-@app.cell
+@app.cell(hide_code=True)
 def _():
+    mo.md(r"""
+    The differences in macro-average F1 monotonically increases when `max_tag_distance=5` compared to when `max_tag_distance=0`. This is as expected, since matches are more permissive. The differences however are small, showing there are few predictions on the borderline where fuzzy matching would make a large difference.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    ##
+    """)
     return
 
 
