@@ -161,8 +161,7 @@ def _(raw_eval_data):
     # pandas mistook `nan` language code (Min Nan Chinese) as `NaN` (not a number) - fix gold labels
     raw_eval_data.loc[raw_eval_data["gold_raw"].str.startswith("nan"), "gold"] = "nan"
 
-    # preprocess `nan`
-
+    ## preprocess `nan`
     # CLD2 `und` is expressed either as 'un' or 'xx-'
     raw_eval_data.loc[
         (raw_eval_data["pred_raw"] == "un")
@@ -218,15 +217,10 @@ def _():
 
 
 @app.cell
-def _(raw_eval_data):
-    # want statistics for each (model, dataset) combination
-    groups = raw_eval_data.groupby(["model", "dataset"])
-    return (groups,)
+def _():
+    # functions to calculate F1 from original results and using langid-eval to calculate directly from (gold, preds) lists
+    # then a function to put the results into a table for LaTeX export
 
-
-@app.cell
-def _(groups):
-    # calculate F1 based on original match data
     def calc_f1_os(df):
         """Calculates the macroaverage F1 score manually for a (dataset, model) group."""
         gold_langs = df["gold"].value_counts().index
@@ -238,61 +232,41 @@ def _(groups):
         f1 = 2 * tp / (2 * tp + fp + fn)
         return pd.Series({"f1": f1.mean(), "n_classes": len(f1)})
 
-    # f1 results based on original match decisions
-    os_f1_results = groups.apply(calc_f1_os)
-    os_f1_results
-    return (os_f1_results,)
+    def calc_f1_langid_eval(df, max_tag_distance):
+        """Calculates the macroaverage F1 score using langid_eval for a (dataset, model) group."""
+        e = LangIdEval(
+            df["gold_raw"],
+            df["pred_raw"],
+            max_tag_distance=max_tag_distance,
+        )
+        return pd.Series({"f1": e.f1(), "n_classes": len(e.stats_lookup)})
 
-
-@app.function
-# calculate same results with langid_eval
-def calc_f1_langid_eval(df, max_tag_distance):
-    """Calculates the macroaverage F1 score using langid_eval for a (dataset, model) group."""
-    e = LangIdEval(
-        df["gold_raw"],
-        df["pred_raw"],
-        max_tag_distance=max_tag_distance,
-    )
-    return pd.Series({"f1": e.f1(), "n_classes": len(e.stats_lookup)})
-
-
-@app.cell
-def _(groups):
-    # results for max_tag_distance = 5
-    langid_eval_mtd_5_f1_results = groups.apply(calc_f1_langid_eval, max_tag_distance=5)
-    langid_eval_mtd_5_f1_results
-    return (langid_eval_mtd_5_f1_results,)
-
-
-@app.cell
-def _(groups):
-    # results for max_tag_distance = 0
-    langid_eval_mtd_0_f1_results = groups.apply(calc_f1_langid_eval, max_tag_distance=0)
-    langid_eval_mtd_0_f1_results
-    return
-
-
-@app.cell
-def _(langid_eval_mtd_5_f1_results, os_f1_results):
-    # build combined F1 table for original results and those with max_tag_distance=5
     def build_combined_f1_table(my_results, og_results):
         """Build a table giving my results' F1 and the difference with the original results."""
         _me = (my_results["f1"] * 100).unstack()
         _og = (og_results["f1"] * 100).unstack()
 
         # two column levels: dataset on top, F1/diff underneath
+        # # f1 table with diffs
+        # f1_table = (
+        #     pd.concat({"F1": _me, "diff": _me - _og}, axis=1)
+        #     .swaplevel(axis=1)[DATASETS.keys()]
+        #     .loc[MODELS.keys()]
+        #     .round(1)
+        # )
+
+        # f1 table with raw values
         f1_table = (
-            pd.concat({"F1": _me, "diff": _me - _og}, axis=1)
+            pd.concat({"F1_ours": _me, "F1_og": _og}, axis=1)
             .swaplevel(axis=1)[DATASETS.keys()]
             .loc[MODELS.keys()]
             .round(1)
         )
-        print("for latex export...\n")
 
+        print("for latex export...\n")
+        # count classes used to calculate macroaverage
         _n_me = my_results["n_classes"].unstack()
         _n_og = og_results["n_classes"].unstack()
-
-        # check each count is the same for every model
         assert (_n_me.nunique() == 1).all(), "langid-eval counts differ between models"
         assert (_n_og.nunique() == 1).all(), "original counts differ between models"
         _cells = []
@@ -300,11 +274,7 @@ def _(langid_eval_mtd_5_f1_results, os_f1_results):
             _me, _og = int(_n_me[_d].iloc[0]), int(_n_og[_d].iloc[0])
             _text = f"{_me} langs." if _me == _og else f"{_me}/{_og} langs."
             _cells.append(f"& \\multicolumn{{2}}{{c}}{{{_text}}}")
-
         print(" ".join(_cells) + " \\\\\n")
-
-        _pairs = [f"{int(_n_me[_d].iloc[0])} & {int(_n_og[_d].iloc[0])}" for _d in DATASETS.keys()]
-        print(f"\\textit{{Num. classes}} & {' & '.join(_pairs)} \\\\\n")
 
         for _model, _row in f1_table.iterrows():
             _cells = " & ".join(f"{_v:.1f}" for _v in _row)
@@ -312,13 +282,38 @@ def _(langid_eval_mtd_5_f1_results, os_f1_results):
 
         return f1_table
 
+    return build_combined_f1_table, calc_f1_langid_eval, calc_f1_os
+
+
+@app.cell
+def _(calc_f1_os, raw_eval_data):
+    # want statistics for each (model, dataset) combination
+    groups = raw_eval_data.groupby(["model", "dataset"])
+
+    # f1 results based on original match decisions
+    os_f1_results = groups.apply(calc_f1_os)
+    os_f1_results
+    return groups, os_f1_results
+
+
+@app.cell
+def _(build_combined_f1_table, calc_f1_langid_eval, groups, os_f1_results):
+    # build combined F1 table for original results and those with max_tag_distance=5
+    langid_eval_mtd_5_f1_results = groups.apply(calc_f1_langid_eval, max_tag_distance=5)
     build_combined_f1_table(langid_eval_mtd_5_f1_results, os_f1_results)
     return
 
 
 @app.cell
-def _():
+def _(build_combined_f1_table, calc_f1_langid_eval, groups, os_f1_results):
     # build combined F1 table for original results and those with max_tag_distance=0 (for appendix?)
+    langid_eval_mtd_0_f1_results = groups.apply(calc_f1_langid_eval, max_tag_distance=0)
+    build_combined_f1_table(langid_eval_mtd_0_f1_results, os_f1_results)
+    return
+
+
+@app.cell
+def _():
     return
 
 
