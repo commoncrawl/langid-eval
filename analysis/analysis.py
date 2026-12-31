@@ -42,49 +42,6 @@ def _():
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
-    ## Task list
-
-    All with the current code (symmetric distance, max_tag_distance < 20).
-    Table 2 uses the original 76 core languages throughout.
-
-    ### 1. Load data
-    - [x] Load golds and predictions for one model on one dataset; check the first rows
-    - [x] Load golds and predictions for all models × datasets
-    - [x] Load the original Ortiz Suárez et al. results
-
-    ### 2. Table 1: full test sets, no filtering
-    - [x] Macro F1 per model × dataset: langid-eval, max_tag_distance = 0
-    - [x] Macro F1 per model × dataset: langid-eval, max_tag_distance = 5
-    - [x] Differences from the original results
-
-    ### 3. Table 2: filtered to 76 core languages
-    - [ ] F1 and FPR: langid-eval, filter then score (default), max_tag_distance = 5
-    - [ ] F1 and FPR: langid-eval, score then filter, max_tag_distance = 5
-    - [ ] F1 and FPR: langid-eval, filter then score, max_tag_distance = 0
-    - [ ] F1 and FPR: langid-eval, score then filter, max_tag_distance = 0
-    - [ ] Compare with the original results (score then filter)
-    - [ ] Number of classes contributing to each macro-average, per model
-
-    ### 4. max_tag_distance sweep (0 to 19)
-    - [ ] Per model × dataset at each threshold: F1, FPR, FP counts, unattributed incorrect predictions
-    - [ ] Gold/prediction pairs that flip match status at each threshold
-    - [ ] Per-dataset plots: F1 vs threshold
-    - [ ] Per-dataset plots: FPR vs threshold
-
-    ### 5. CommonLID
-    - [ ] Gold labels treated as the same language at max_tag_distance = 0 and 5
-    - [ ] Most common newly matched gold/predicted pairs (vs original), with codes, e.g. GlotLID top 5
-
-    ### 6. Core language set
-    - [ ] Collect the language sets for all models in Ortiz Suárez et al.
-    - [ ] Calculate what the core (shared) set should be, and compare with the original 76
-    """)
-    return
-
-
-@app.cell(hide_code=True)
-def _():
-    mo.md(r"""
     ## Set up
     We use the CommonLID-eval library to obtain the the raw predictions for all models as well as the converted gold labels used in the original paper (see section 5.4 of Ortiz Suarez et al. (2026) for the conversion process).
 
@@ -1000,7 +957,7 @@ def _(sweep_df):
                     _m["max_tag_distance"], _m["unattributed_share"], where="post",
                     color=_COLOURS[_i], linestyle=_STYLES[_i], linewidth=1.2, label=_model_name,
                 )
-            _ax.set_title(_dataset_name, loc="left", fontweight="bold")
+            _ax.set_title(_dataset_name, loc="left")
             _ax.axvline(5, linestyle=":", color="grey", linewidth=0.8)
             _ax.set_xlim(0, 19)
             _ax.xaxis.set_major_locator(MultipleLocator(5))
@@ -1017,7 +974,6 @@ def _(sweep_df):
         _fig.legend(_handles, _labels, loc="lower center", bbox_to_anchor=(0.5, 0),
                     ncol=4, frameon=False)
         _fig.tight_layout(rect=(0, 0.06, 1, 1))
-        _fig.savefig("figures/unattributed_by_dataset.pdf", bbox_inches="tight", pad_inches=0.02)
 
     _fig
     return
