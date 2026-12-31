@@ -39,48 +39,44 @@ def _():
 
 @app.cell(hide_code=True)
 def _():
-    mo.accordion(
-        {
-            "Task list": mo.md(
-                rf"""
+    mo.md(r"""
+    ## Task list
+
     All with the current code (symmetric distance, max_tag_distance < 20).
     Table 2 uses the original 76 core languages throughout.
 
-    #### 1. Load data
+    ### 1. Load data
     - [x] Load golds and predictions for one model on one dataset; check the first rows
     - [x] Load golds and predictions for all models × datasets
     - [x] Load the original Ortiz Suárez et al. results
 
-    #### 2. Table 1: full test sets, no filtering
+    ### 2. Table 1: full test sets, no filtering
     - [x] Macro F1 per model × dataset: langid-eval, max_tag_distance = 0
     - [x] Macro F1 per model × dataset: langid-eval, max_tag_distance = 5
     - [x] Differences from the original results
 
-    #### 3. Table 2: filtered to 76 core languages
+    ### 3. Table 2: filtered to 76 core languages
     - [ ] F1 and FPR: langid-eval, filter then score (default), max_tag_distance = 5
     - [ ] F1 and FPR: langid-eval, score then filter, max_tag_distance = 5
     - [ ] F1 and FPR: langid-eval, filter then score, max_tag_distance = 0
-    - [ ] Compare with the original results
+    - [ ] F1 and FPR: langid-eval, score then filter, max_tag_distance = 0
+    - [ ] Compare with the original results (score then filter)
     - [ ] Number of classes contributing to each macro-average, per model
 
-    #### 4. max_tag_distance sweep (0 to 19)
+    ### 4. max_tag_distance sweep (0 to 19)
     - [ ] Per model × dataset at each threshold: F1, FPR, FP counts, unattributed incorrect predictions
     - [ ] Gold/prediction pairs that flip match status at each threshold
     - [ ] Per-dataset plots: F1 vs threshold
     - [ ] Per-dataset plots: FPR vs threshold
 
-    #### 5. CommonLID
+    ### 5. CommonLID
     - [ ] Gold labels treated as the same language at max_tag_distance = 0 and 5
     - [ ] Most common newly matched gold/predicted pairs (vs original), with codes, e.g. GlotLID top 5
 
-    #### 6. Core language set
+    ### 6. Core language set
     - [ ] Collect the language sets for all models in Ortiz Suárez et al.
     - [ ] Calculate what the core (shared) set should be, and compare with the original 76
-
-            """
-            )
-        }
-    )
+    """)
     return
 
 
@@ -158,17 +154,16 @@ def _():
 def _(raw_eval_data):
     # remove fasttext prefix from raw predictions
     raw_eval_data["pred_raw"] = raw_eval_data["pred_raw"].str.removeprefix("__label__")
-    # pandas mistook `nan` language code (Min Nan Chinese) as `NaN` (not a number) - fix gold labels
+    # pandas mistook `nan` (Min Nan Chinese) for `NaN` (not a number) - fix gold labels
     raw_eval_data.loc[raw_eval_data["gold_raw"].str.startswith("nan"), "gold"] = "nan"
 
-    ## preprocess `nan`
     # CLD2 `und` is expressed either as 'un' or 'xx-'
     raw_eval_data.loc[
         (raw_eval_data["pred_raw"] == "un")
         | (raw_eval_data["pred_raw"].str.startswith("xx-")),
         "pred",
     ] = "und"
-    # commonlid eval converts undefined predictions to NaN - convert back
+    # commonlid eval converts undefined predictions to NaN, convert back
     raw_eval_data.loc[raw_eval_data["pred_raw"].isna(), "pred_raw"] = "und"
     # sometimes `und` is not copied to pred
     raw_eval_data.loc[raw_eval_data["pred_raw"] == "und", "pred"] = "und"
@@ -196,7 +191,7 @@ def _(raw_eval_data):
 
 @app.cell
 def _(raw_eval_data):
-    raw_eval_data.head()  # an example of the data
+    raw_eval_data.sample(10)  # it is meet and right to look at the data
     return
 
 
@@ -206,10 +201,8 @@ def _():
     ## Macro-averaged F1 for each model over unfiltered test sets
 
     - Using the original match data from Ortiz Suarez et al. (2026)
-        - `unfiltered_results_os`
-        - `raw_eval_data[["model", "dataset", "gold", "pred", "correct"]]`
-    - Using langid_eval with max_tag_distance = 0 (`raw_eval_data[["model", "dataset", "gold_raw", "pred_raw"]]`)
-    - Using langid_eval with max_tag_distance = 5 (`raw_eval_data[["model", "dataset", "gold_raw", "pred_raw"]]`)
+    - Using langid_eval with max_tag_distance = 0
+    - Using langid_eval with max_tag_distance = 5
 
     Each macroaverage should be accompanied by the number of classes used to compute it.
     """)
@@ -242,7 +235,7 @@ def _():
         return pd.Series({"f1": e.f1(), "n_classes": len(e.stats_lookup)})
 
     def build_combined_f1_table(my_results, og_results):
-        """Build a table giving my results' F1 and the difference with the original results."""
+        """Build a table comparing my results' F1 with the original results."""
         _me = (my_results["f1"] * 100).unstack()
         _og = (og_results["f1"] * 100).unstack()
 
@@ -306,12 +299,22 @@ def _(build_combined_f1_table, calc_f1_langid_eval, groups, os_f1_results):
 
 @app.cell
 def _(raw_eval_data):
-    # find what new labels in CommonLID match for OpenLID-v2 
+    # find what new labels in CommonLID match for OpenLID-v2
     _openlid_og_misses = raw_eval_data.loc[
-        (raw_eval_data["model"]=="OpenLID-v2") & (~raw_eval_data["correct"]) & (raw_eval_data["dataset"]=="commonlid"), ["correct", "pred", "pred_raw", "gold", "gold_raw"]]
+        (raw_eval_data["model"] == "OpenLID-v2")
+        & (~raw_eval_data["correct"])
+        & (raw_eval_data["dataset"] == "commonlid"),
+        ["correct", "pred", "pred_raw", "gold", "gold_raw"],
+    ]
     _openlid_og_misses["lideval_match"] = _openlid_og_misses.apply(
-        lambda row: tag_match(row["gold_raw"], row["pred_raw"], ignore_script=True, max_tag_distance=5), axis=1)
-    _openlid_og_misses[_openlid_og_misses["lideval_match"]][["gold_raw", "pred_raw"]].value_counts()
+        lambda row: tag_match(
+            row["gold_raw"], row["pred_raw"], ignore_script=True, max_tag_distance=5
+        ),
+        axis=1,
+    )
+    _openlid_og_misses[_openlid_og_misses["lideval_match"]][
+        ["gold_raw", "pred_raw"]
+    ].value_counts()
     return
 
 
@@ -344,8 +347,350 @@ def _():
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
-    ##
+    ## Macro-averaged F1 and FPR for each model over the "Core" languages in each dataset
+
+    The original analysis intended to compare the models only on the set of languages that were covered by all models. This was to avoid testing models on languages on which they were not trained, meaning that they would necessarily score zero on these languages. The intention was to allow a fair head-to-head comparison where higher-coverage models were not advantaged solely because of their coverage.
+
+    We repeat the analysis using the 76 languages that the Ortiz Suarez et al. (2026) defined as the "Core" set of languages. As part of this, we compare the impact on scores of their method which scores languages and then filters, with our method which filters languages and then scores.
     """)
+    return
+
+
+@app.cell(hide_code=True)
+def _():
+    # their 76 'core' languages: we obtain this from the original analysis using their gold labels
+    CORE_76_LANGS = [
+        "afr",
+        "amh",
+        "ben",
+        "bos",
+        "bul",
+        "cat",
+        "ceb",
+        "ces",
+        "cym",
+        "deu",
+        "ell",
+        "eng",
+        "epo",
+        "eus",
+        "fin",
+        "fra",
+        "gla",
+        "gle",
+        "glg",
+        "guj",
+        "hat",
+        "hau",
+        "hin",
+        "hrv",
+        "hun",
+        "hye",
+        "ibo",
+        "ind",
+        "isl",
+        "ita",
+        "jav",
+        "jpn",
+        "kan",
+        "kat",
+        "kaz",
+        "khm",
+        "kir",
+        "kor",
+        "lao",
+        "lit",
+        "ltz",
+        "mal",
+        "mar",
+        "mkd",
+        "mlt",
+        "mri",
+        "mya",
+        "nld",
+        "nya",
+        "pan",
+        "pol",
+        "por",
+        "ron",
+        "rus",
+        "sin",
+        "slk",
+        "slv",
+        "smo",
+        "sna",
+        "som",
+        "sot",
+        "spa",
+        "srp",
+        "sun",
+        "swe",
+        "tam",
+        "tel",
+        "tgk",
+        "tha",
+        "tur",
+        "ukr",
+        "urd",
+        "vie",
+        "xho",
+        "yor",
+        "zul",
+    ]
+    assert len(CORE_76_LANGS) == 76, "core language set not equal to 76"
+    return (CORE_76_LANGS,)
+
+
+@app.cell
+def _():
+    mo.md(r"""
+    ### Filter then score (`langid-eval` default)
+    """)
+    return
+
+
+@app.function
+def calc_filtered_stats_langid_eval(df, max_tag_distance, supported_languages):
+    """Returns summary statistics using langid_eval for a (dataset, model) group, filtered to the supported languages."""
+    e = LangIdEval(
+        df["gold_raw"],
+        df["pred_raw"],
+        max_tag_distance=max_tag_distance,
+        supported_languages=supported_languages,
+    )
+    results = {
+        "macro_avg_f1": e.f1(supported_languages_only=True),
+        "macro_avg_fpr": e.fpr(supported_languages_only=True),
+        "total_support": len(e.supported_stats_lookup)
+        if e.supported_stats_lookup
+        else 0,
+    }
+    return pd.Series(results)
+
+
+@app.cell
+def _(CORE_76_LANGS, groups):
+    # calculate for max_tag_distance = 5
+    langid_eval_mtd_5_filtered_results = groups.apply(
+        calc_filtered_stats_langid_eval,
+        max_tag_distance=5,
+        supported_languages=CORE_76_LANGS,
+    )
+    langid_eval_mtd_5_filtered_results.groupby("model").mean()
+    return (langid_eval_mtd_5_filtered_results,)
+
+
+@app.cell
+def _(CORE_76_LANGS, groups):
+    # calculate for max_tag_distance = 0
+    langid_eval_mtd_0_filtered_results = groups.apply(
+        calc_filtered_stats_langid_eval,
+        max_tag_distance=0,
+        supported_languages=CORE_76_LANGS,
+    )
+    langid_eval_mtd_0_filtered_results.groupby("model").mean()
+    return (langid_eval_mtd_0_filtered_results,)
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    ### Score then filter
+
+    There was a mistake in the original calculation for false positive rate, so we recalculate the results.
+    """)
+    return
+
+
+@app.function
+# replicate analysis from Ortiz Suarez et al. (2026)
+def calc_og_filtered_stats(df, supported_languages):
+    """Calculate filtered statistics to replicate Ortiz Suarez et al. (2026)"""
+    gold_langs = df["gold"].value_counts().index
+    tp = df.loc[df["correct"], "gold"].value_counts()  # counted by gold
+    fp = df["pred"][~df["correct"]].value_counts()  # counted by pred
+    fn = df.loc[~df["correct"], "gold"].value_counts()  # counted by gold
+    # average over gold languages only (not und), with 0 for missing counts
+    tp, fp, fn = (s.reindex(gold_langs, fill_value=0) for s in (tp, fp, fn))
+    tn = len(df) - tp - fp - fn  # remaining rows are true negatives
+    f1 = 2 * tp / (2 * tp + fp + fn)
+    fpr = fp / (fp + tn)
+
+    lang_filter = gold_langs[gold_langs.isin(supported_languages)]
+    return pd.Series(
+        {
+            "macro_avg_f1": f1[lang_filter].mean(),
+            "macro_avg_fpr": fpr[lang_filter].mean(),
+            "total_support": len(lang_filter),
+        }
+    )
+
+
+@app.cell
+def _(CORE_76_LANGS):
+    def calc_score_then_filter_stats(df, max_tag_distance):
+        """Returns summary statistics using langid_eval for a (dataset, model) group, scoring and then filtering."""
+
+        e = LangIdEval(
+            df["gold_raw"],
+            df["pred_raw"],
+            max_tag_distance=max_tag_distance,
+        )
+
+        # filter classification report dict just to supported languages using "_closest_tag_match"
+        subset_report_dict = e.classification_report(output_dict=True)
+        filtered_dict = dict()
+        tag_cache = dict()  # needed for method
+        fp_count = 0
+        tn_count = 0
+
+        for g in subset_report_dict:
+            # check for a match...
+            if not g.endswith("avg"):
+                if e._closest_tag_match(g, CORE_76_LANGS, tag_cache):
+                    filtered_dict[g] = subset_report_dict[
+                        g
+                    ]  # put stats in filtered dict
+                    fp_count += e.stats_lookup[g].false_positive_count
+                    tn_count += e.stats_lookup[g].true_negative_count
+
+        # get macro-averages and totals from the filtered dict
+        num_filtered_golds = len(filtered_dict)  # how many gold labels are left?
+        macro_avg_precision = (
+            sum([filtered_dict[g]["precision"] for g in filtered_dict])
+            / num_filtered_golds
+        )
+        macro_avg_recall = (
+            sum([filtered_dict[g]["recall"] for g in filtered_dict])
+            / num_filtered_golds
+        )
+        macro_avg_f1 = (
+            sum([filtered_dict[g]["f1-score"] for g in filtered_dict])
+            / num_filtered_golds
+        )
+        macro_avg_fpr = (
+            sum([filtered_dict[g]["fpr"] for g in filtered_dict]) / num_filtered_golds
+        )
+        total_support = sum([filtered_dict[g]["support"] for g in filtered_dict])
+
+        d = {
+            "macro_avg_f1": macro_avg_f1,
+            "macro_avg_fpr": macro_avg_fpr,
+            "num_filtered_gold_labels": num_filtered_golds,
+            "macro_avg_precision": macro_avg_precision,
+            "macro_avg_recall": macro_avg_recall,
+            "fp_count": fp_count,
+            "tn_count": tn_count,
+            "total_support": total_support,
+        }
+
+        return pd.Series(d)
+
+    return (calc_score_then_filter_stats,)
+
+
+@app.cell
+def _(CORE_76_LANGS, groups):
+    og_filtered_results = groups.apply(
+        calc_og_filtered_stats, supported_languages=CORE_76_LANGS
+    )
+    og_filtered_results
+    return (og_filtered_results,)
+
+
+@app.cell
+def _(CORE_76_LANGS, calc_score_then_filter_stats, groups):
+    score_then_filter_mtd5_results = groups.apply(
+        calc_score_then_filter_stats,
+        max_tag_distance=5,
+        supported_languages=CORE_76_LANGS,
+    )
+    score_then_filter_mtd5_results.groupby("model").mean()
+    return (score_then_filter_mtd5_results,)
+
+
+@app.cell
+def _(CORE_76_LANGS, calc_score_then_filter_stats, groups):
+    score_then_filter_mtd0_results = groups.apply(
+        calc_score_then_filter_stats,
+        max_tag_distance=0,
+        supported_languages=CORE_76_LANGS,
+    )
+    score_then_filter_mtd0_results
+    return (score_then_filter_mtd0_results,)
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    ### Replicate comparison table
+    """)
+    return
+
+
+@app.cell
+def _(
+    langid_eval_mtd_5_filtered_results,
+    og_filtered_results,
+    score_then_filter_mtd5_results,
+):
+    # with max_tag_distance = 5
+    _settings = {
+        "fs": langid_eval_mtd_5_filtered_results,  # langid-eval, filter → score
+        "sf": score_then_filter_mtd5_results,  # langid-eval, score → filter
+        "os": og_filtered_results,  # Ortiz Suárez et al. match decisions
+    }
+
+    core_table = pd.concat(
+        {
+            _k: _v.groupby("model")[["macro_avg_f1", "macro_avg_fpr"]].mean()
+            for _k, _v in _settings.items()
+        },
+        axis=1,
+    ).loc[MODELS.keys()]
+
+    for _model, _row in core_table.iterrows():
+        _cells = []
+        for _k in ["fs", "sf", "os"]:
+            _cells.append(f"{_row[(_k, 'macro_avg_f1')] * 100:.1f}")
+            _cells.append(f"{_row[(_k, 'macro_avg_fpr')] * 100:.3f}")
+        print(f"{MODELS[_model]} & {' & '.join(_cells)} \\\\")
+    return
+
+
+@app.cell
+def _(
+    langid_eval_mtd_0_filtered_results,
+    og_filtered_results,
+    score_then_filter_mtd0_results,
+):
+    # with max_tag_distance = 0
+    _settings = {
+        "fs": langid_eval_mtd_0_filtered_results,  # langid-eval, filter → score
+        "sf": score_then_filter_mtd0_results,  # langid-eval, score → filter
+        "os": og_filtered_results,  # Ortiz Suárez et al. match decisions
+    }
+
+    core_table_0 = pd.concat(
+        {
+            _k: _v.groupby("model")[["macro_avg_f1", "macro_avg_fpr"]].mean()
+            for _k, _v in _settings.items()
+        },
+        axis=1,
+    ).loc[MODELS.keys()]
+
+    for _model, _row in core_table_0.iterrows():
+        _cells = []
+        for _k in ["fs", "sf", "os"]:
+            _cells.append(f"{_row[(_k, 'macro_avg_f1')] * 100:.1f}")
+            _cells.append(f"{_row[(_k, 'macro_avg_fpr')] * 100:.3f}")
+        print(f"{MODELS[_model]} & {' & '.join(_cells)} \\\\")
+
+    return
+
+
+@app.cell
+def _():
     return
 
 
