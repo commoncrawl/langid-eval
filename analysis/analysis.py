@@ -7,6 +7,7 @@ with app.setup:
     # Initialization code that runs before all other cells
     import marimo as mo
     import matplotlib.pyplot as plt
+    from matplotlib.ticker import MultipleLocator, AutoMinorLocator, PercentFormatter
     from pathlib import Path
     import pandas as pd
     from langcodes import Language
@@ -866,8 +867,6 @@ def _(raw_eval_data):
 
 @app.cell
 def _(sweep_df):
-    from matplotlib.ticker import MultipleLocator
-
     _means = (
         sweep_df.groupby(["dataset", "max_tag_distance"])[["macro_avg_f1", "macro_avg_fpr"]]
         .mean()
@@ -937,6 +936,10 @@ def _(raw_eval_data):
 
     # pairs that flip somewhere between 1 and 19
     flips = pair_distances[pair_distances["distance"].between(1, 19)]
+    flips = flips.assign(
+        gold_name=flips["gold_raw"].map(lambda c: Language.get(c).display_name()),
+        pred_name=flips["pred_raw"].map(lambda c: Language.get(c).display_name()),
+    )
     return (flips,)
 
 
@@ -948,12 +951,99 @@ def _(flips):
 
 
 @app.cell
+def _(flips):
+    # what causes the FPR spike in smolsent when max_tag_distance = 10? (Arabic)
+    flips[(flips["dataset"]=="smolsent_300")].sort_values("distance")
+    return
+
+
+@app.cell(hide_code=True)
 def _():
+    mo.md(r"""
+    ### How many predictions are unattributed to a count?
+
+    If a prediction is not correct (TP) and does not match with another gold class to count as a false positive, it is unattributed.
+    """)
     return
 
 
 @app.cell
+def _(sweep_df):
+    sweep_df.groupby(["dataset", "max_tag_distance"])["unattributed_count"].sum().unstack("dataset")
+    return
+
+
+@app.cell
+def _(sweep_df):
+    _totals = sweep_df.groupby(["dataset", "max_tag_distance"])[["unattributed_count", "total_support"]].sum()
+    _share = (_totals["unattributed_count"] / _totals["total_support"] * 100).sort_index()
+
+    _COLOURS = ["#E69F00", "#56B4E9", "#009E73", "#000000", "#0072B2", "#D55E00"]  # Okabe–Ito, black instead of yellow
+    _STYLES = ["-", "--", "-.", ":", "-", "--"]
+
+    _df = sweep_df.assign(
+        unattributed_share=sweep_df["unattributed_count"] / sweep_df["total_support"]
+    )
+
+    with plt.rc_context({
+        "font.size": 8,              # close to ACL caption size
+        "axes.spines.top": False,    # remove the box's top and right edges
+        "axes.spines.right": False,
+    }):
+        _fig, _axes = plt.subplots(2, 3, figsize=(6.3, 3.8), sharex=True)
+
+        for _ax, (_dataset, _dataset_name) in zip(_axes.flat, DATASETS.items()):
+            _sub = _df[_df["dataset"] == _dataset]
+            for _i, (_model, _model_name) in enumerate(MODELS.items()):
+                _m = _sub[_sub["model"] == _model].sort_values("max_tag_distance")
+                _ax.step(
+                    _m["max_tag_distance"], _m["unattributed_share"], where="post",
+                    color=_COLOURS[_i], linestyle=_STYLES[_i], linewidth=1.2, label=_model_name,
+                )
+            _ax.set_title(_dataset_name, loc="left", fontweight="bold")
+            _ax.axvline(5, linestyle=":", color="grey", linewidth=0.8)
+            _ax.set_xlim(0, 19)
+            _ax.xaxis.set_major_locator(MultipleLocator(5))
+            _ax.xaxis.set_minor_locator(MultipleLocator(1))
+            _ax.yaxis.set_minor_locator(AutoMinorLocator())
+            _ax.yaxis.set_major_formatter(PercentFormatter(xmax=1))
+
+        for _ax in _axes[-1]:
+            _ax.set_xlabel("max_tag_distance")
+        for _ax in _axes[:, 0]:
+            _ax.set_ylabel("Unattributed share")
+
+        _handles, _labels = _axes[0, 0].get_legend_handles_labels()
+        _fig.legend(_handles, _labels, loc="lower center", bbox_to_anchor=(0.5, 0),
+                    ncol=4, frameon=False)
+        _fig.tight_layout(rect=(0, 0.06, 1, 1))
+        _fig.savefig("figures/unattributed_by_dataset.pdf", bbox_inches="tight", pad_inches=0.02)
+
+    _fig
+    return
+
+
+@app.cell(hide_code=True)
 def _():
+    mo.md(r"""
+    The plots show that the number of unattributed labels is suprisingly high, meaning that an incorrect prediction does not count towards the false positive count. There are three drivers of this phenomenon:
+
+    1) und predictions (signifying the language is unknown) would only count as a false positive if und were in the gold labels. CLD2 covers a small number of languages and often predicts und, meaning many of its predictions are unattributed.
+    2) Models (especially high-coverage ones) can predict a language which is not similar to any language present in the dataset, and so they are not assigned as false positives for any class.
+    3) Some predictions are close but not close enough to a gold label, so they match at higher max_tag_distance thresholds. This causes the step changes at 10 and 14 (e.g. bjn (Banjar), mfp (Makassar Malay), meo (Kedah Malay), ayl (Libyan Arabic) in CommonLID, qu (Quechua) and gn (Guarani) for CLD2 on Bibles).
+
+    In essence, unattributed predictions are driven to a large extent by how closely the model's language coverage matches the benchmark. This is why OpenLID-v2 has no unattributed predictions for FLORES+: its labels were chosen to match those available in FLORES+.
+
+    These results show that FPR, like other statistics, must be interpreted carefully. It does not measure how often the model is wrong, but rather how often it misattributes an example to another class. This means that models with high coverage, or which can predict und, can make mistaken predictions without increasing the FPR for the classes in the benchmark. Similarly, models whose coverage matches a particular benchmark can end up with higher FPRs, since every error can be assigned to the false positive count for a gold class.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+ 
+    """)
     return
 
 
