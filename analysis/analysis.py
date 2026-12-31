@@ -689,6 +689,132 @@ def _(
     return
 
 
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    #### What classes cause OpenLID-v2's F1 score to jump so much under filter then score?
+    """)
+    return
+
+
+@app.cell
+def _(CORE_76_LANGS, raw_eval_data):
+    # compare class differences for filter then score versus score then filter
+    openlid_grouped_data = raw_eval_data[raw_eval_data["model"]=="OpenLID-v2"].groupby(["dataset"])
+
+    def filter_then_score_by_language(df, supported_languages, max_tag_distance=5):
+        """Returns summary statistics by language using langid_eval for a dataset group, filtered to the supported languages."""
+        e = LangIdEval(
+            df["gold_raw"],
+            df["pred_raw"],
+            max_tag_distance=max_tag_distance,
+            supported_languages=supported_languages,
+        )
+        return pd.DataFrame({
+            "f1": pd.Series(e.f1(supported_languages_only=True, by_class=True)),
+            "fpr": pd.Series(e.fpr(supported_languages_only=True, by_class=True)),
+        })
+
+    def score_then_filter_by_language(df, supported_languages, max_tag_distance=5):
+        """Returns F1 and FPR per language using langid_eval, scoring first and then filtering."""
+        e = LangIdEval(
+            df["gold_raw"],
+            df["pred_raw"],
+            max_tag_distance=max_tag_distance,
+        )
+        report = e.classification_report(output_dict=True)
+        tag_cache = {}
+
+        # keep only gold labels that match a supported language
+        rows = {
+            g: {"f1": report[g]["f1-score"], "fpr": report[g]["fpr"]}
+            for g in report
+            if not g.endswith("avg")
+            and e._closest_tag_match(g, supported_languages, tag_cache)
+        }
+        return pd.DataFrame.from_dict(rows, orient="index")
+
+    openlid_filter_then_score_results = openlid_grouped_data.apply(filter_then_score_by_language, supported_languages=CORE_76_LANGS)
+    openlid_score_then_filter_results = openlid_grouped_data.apply(score_then_filter_by_language, supported_languages=CORE_76_LANGS)
+    return openlid_filter_then_score_results, openlid_score_then_filter_results
+
+
+@app.cell
+def _(openlid_filter_then_score_results, openlid_score_then_filter_results):
+    openlid_filtered_cmp = openlid_filter_then_score_results.join(
+        openlid_score_then_filter_results, lsuffix="_fs", rsuffix="_sf"
+    )
+
+    # what does the mean dataset difference look like? 
+    openlid_filtered_cmp.groupby("dataset").mean()
+
+    return (openlid_filtered_cmp,)
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    F1 scores for filter then score (`fs`) are higher than for score then filter (`sf`), markedly so for the highest coverage datasets (Bibles and UDHR). Recall:
+
+    $$ F1 = \frac{2TP}{2TP + FP + FN} $$
+
+    The counts of true positives and false negatives are not affected by the order of scoring and filtering. However, if scoring occurs before filtering, examples in languages outside of the core set can be counted as false positives against classes which are in the core languages. OpenLID-v2 covers a relatively small set of languages and is not set to return `und` as a prediction, therefore if it sees an example in a language it does not cover, it will often count as false positive for one of the languages it does cover. UDHR and Bibles have the largest number of languages outside of the core set, so the change in F1 is largest for these datasets.
+
+    The effect on FPR is less straightforward. Recall:
+
+    $$ FPR = \frac{FP}{FP+TN} $$
+
+    If scoring occurs before filtering, the false positive count per class is higher as described above. However, the true negative count also rises, as it includes classes outside of the core languages as well. This means that the change in FPR can go in either direction, depending on the relative rises between the counts for FP and TN. In our results, FPR was lower when filtering then scoring for all datasets but social media.
+    """)
+    return
+
+
+@app.cell
+def _(openlid_filtered_cmp):
+    # what language classes have the biggest change in F1?
+    openlid_filtered_cmp["f1_diff"] = openlid_filtered_cmp["f1_fs"] - openlid_filtered_cmp["f1_sf"]
+    openlid_filtered_cmp[["f1_diff", "f1_fs", "f1_sf"]].sort_values("f1_diff", ascending=False).head(10)
+    return
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    The language classes with the biggest changes are Yoruba, Hausa, Vietnamese, Shona, and Cebuano in the Bibles dataset. The false positive counts for each of these languages are affected by the model predicting that other examples in languages which aren't covered by the model are one of the languages it does cover.
+    """)
+    return
+
+
+@app.cell
+def _(raw_eval_data):
+    # yoruba
+    raw_eval_data[
+        (raw_eval_data["model"]=="OpenLID-v2") 
+        & raw_eval_data["dataset"].str.startswith("bible") 
+        & (raw_eval_data["pred"].str.startswith("yor"))][["dataset", "model", "gold_raw", "pred_raw"]].value_counts()
+    return
+
+
+@app.cell
+def _(raw_eval_data):
+    # hausa
+    raw_eval_data[
+        (raw_eval_data["model"]=="OpenLID-v2") 
+        & raw_eval_data["dataset"].str.startswith("bible") 
+        & (raw_eval_data["pred"].str.startswith("hau"))][["dataset", "model", "gold_raw", "pred_raw"]].value_counts()
+    return
+
+
+@app.cell
+def _(raw_eval_data):
+    # vietnamese
+    raw_eval_data[
+        (raw_eval_data["model"]=="OpenLID-v2") 
+        & raw_eval_data["dataset"].str.startswith("bible") 
+        & (raw_eval_data["pred"].str.startswith("vie"))][["dataset", "model", "gold_raw", "pred_raw"]].value_counts()
+    return
+
+
 @app.cell
 def _():
     return
