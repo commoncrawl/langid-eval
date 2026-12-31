@@ -6,6 +6,7 @@ app = marimo.App()
 with app.setup:
     # Initialization code that runs before all other cells
     import marimo as mo
+    import matplotlib.pyplot as plt
     from pathlib import Path
     import pandas as pd
     from langcodes import Language
@@ -812,6 +813,142 @@ def _(raw_eval_data):
         (raw_eval_data["model"]=="OpenLID-v2") 
         & raw_eval_data["dataset"].str.startswith("bible") 
         & (raw_eval_data["pred"].str.startswith("vie"))][["dataset", "model", "gold_raw", "pred_raw"]].value_counts()
+    return
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    ### How do the metrics change with `max_tag_distance`?
+
+    The `max_tag_distance` hyper-parameter allows the user to tune the strictness of the match. To understand the impact of this hyper-parameter on reported metrics, we run a sweep over max_tag_distance values between 0 and 19.
+    """)
+    return
+
+
+@app.function
+@mo.persistent_cache
+def sweep_one_group(gold, pred, max_tag_distances):
+    """Runs langid-eval at each max_tag_distance for one (model, dataset) group."""
+    rows = []
+    for dist in max_tag_distances:
+        e = LangIdEval(list(gold), list(pred), max_tag_distance=dist, ignore_script=True)
+        stats = e.stats_lookup.values()
+        rows.append({
+            "max_tag_distance": dist,
+            "num_gold_labels": len(e.stats_lookup),
+            "macro_avg_f1": e.f1(),
+            "macro_avg_fpr": e.fpr(),
+            "fp_count": sum(s.false_positive_count for s in stats),
+            "unattributed_count": sum(s.unattributed_count for s in stats),
+            "total_support": sum(s.support for s in stats),
+        })
+    return pd.DataFrame(rows)
+
+
+@app.cell
+def _(raw_eval_data):
+    MAX_TAG_DISTANCES = tuple(range(20))
+
+    sweep_df = pd.concat(
+        {
+            (_model, _dataset): sweep_one_group(
+                tuple(_g["gold_raw"]), tuple(_g["pred_raw"]), MAX_TAG_DISTANCES
+            )
+            for (_model, _dataset), _g in raw_eval_data.groupby(["model", "dataset"])
+        },
+        names=["model", "dataset", None],
+    ).reset_index(level=[0, 1])
+
+    sweep_df
+    return (sweep_df,)
+
+
+@app.cell
+def _(sweep_df):
+    from matplotlib.ticker import MultipleLocator
+
+    _means = (
+        sweep_df.groupby(["dataset", "max_tag_distance"])[["macro_avg_f1", "macro_avg_fpr"]]
+        .mean()
+        .sort_index()
+    )
+    # change from each dataset's value at distance 0
+    _delta = _means.groupby(level="dataset").transform(lambda s: s - s.iloc[0])
+
+    _COLOURS = ["#E69F00", "#56B4E9", "#009E73", "#000000", "#0072B2", "#D55E00"]  # Okabe–Ito, black instead of yellow
+    _STYLES = ["-", "--", "-.", ":", "-", "--"]
+
+    _fig, _axes = plt.subplots(2, 1, sharex=True, figsize=(3.3, 4))
+    for _i, (_d, _g) in enumerate(_delta.groupby(level="dataset")):
+        _x = _g.index.get_level_values("max_tag_distance")
+        _kw = {"color": _COLOURS[_i], "linestyle": _STYLES[_i], "label": DATASETS[_d]}
+        _axes[0].step(_x, _g["macro_avg_f1"] * 100, where="post", **_kw)
+        _axes[1].step(_x, _g["macro_avg_fpr"] * 100, where="post", **_kw)
+        # _axes[0].plot(_x, _g["macro_avg_f1"] * 100, **_kw)
+        # _axes[1].plot(_x, _g["macro_avg_fpr"] * 100, **_kw)
+
+    for _ax in _axes:
+        _ax.axvline(5, linestyle=":", color="grey", linewidth=0.8)
+    _axes[0].set_ylabel("Δ macro F1")
+    _axes[1].set_ylabel("Δ macro FPR (%p)")
+    _axes[1].set_xlabel("max_tag_distance")
+
+    _axes[1].xaxis.set_major_locator(MultipleLocator(5))
+    _axes[1].xaxis.set_minor_locator(MultipleLocator(1))
+
+    # one shared legend below both plots
+    _handles, _labels = _axes[0].get_legend_handles_labels()
+    _fig.legend(_handles, _labels, loc="lower center", ncol=3, fontsize="small", frameon=False)
+    _fig.tight_layout(rect=(0, 0.10, 1, 1))
+
+    _fig
+    return
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    For all datasets, F1 increases monotonically with `max_tag_distance` as expected. The jumps in F1 at `max_tag_distance`=10 and `max_tag_distance`=14 are caused by Arabic languages and Malaysian/Indonesian now counting as matching respectively.
+
+    Conversely, there is not a monotonic relationship between `max_tag_distance` and FPR. This is because changing the hyper-parameter has two concurrent, opposing effects. As `max_tag_distance`increases, more predictions match their own gold label rather than being counted as a false positive against another class, lowering the FPR. At the same time, more incorrect predictions are within match distance of some gold label and so are counted as a FP rather than being dropped, raising the FPR. The overall effect on the FPR varies by dataset, as seen in the figure.
+    """)
+    return
+
+
+@app.cell
+def _(raw_eval_data):
+    from langid_eval.evaluator import min_tag_distance
+
+    # every gold/pred pair, with counts, per model and dataset
+    _pairs = (
+        raw_eval_data.value_counts(["model", "dataset", "gold_raw", "pred_raw"])
+        .reset_index(name="count")
+    )
+
+    # compute each distinct pair's distance only once
+    _unique = _pairs[["gold_raw", "pred_raw"]].drop_duplicates()
+    _unique = _unique[(_unique["gold_raw"] != "und") & (_unique["pred_raw"] != "und")]
+    _unique["distance"] = [
+        min_tag_distance(_g, _p, ignore_script=True) for _g, _p in zip(_unique["gold_raw"], _unique["pred_raw"])
+    ]
+
+    pair_distances = _pairs.merge(_unique, on=["gold_raw", "pred_raw"])
+
+    # pairs that flip somewhere between 1 and 19
+    flips = pair_distances[pair_distances["distance"].between(1, 19)]
+    return (flips,)
+
+
+@app.cell
+def _(flips):
+    # which pairs flip at each threshold?
+    flips.sort_values("count", ascending=False).groupby("distance").head(3)
+    return
+
+
+@app.cell
+def _():
     return
 
 
