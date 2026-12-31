@@ -998,6 +998,108 @@ def _():
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
+    ## Which predictions now match?
+    """)
+    return
+
+
+@app.cell
+def _(raw_eval_data):
+    # CommonLID pairs that langid-eval matches but the original analysis didn't (tasks 2.8/2.9)
+
+    def lang_name(tag):
+        """Readable language name for a tag, or '?' if langcodes can't parse it."""
+        try:
+            return Language.get(tag).display_name()
+        except Exception:
+            return "?"
+
+    # 1. every (gold, pred) pair the original analysis marked wrong, per model and dataset
+    _wrong = raw_eval_data[~raw_eval_data["correct"]]
+    _pairs = (
+        _wrong.value_counts(["model", "dataset", "gold_raw", "pred_raw"])
+        .reset_index(name="count")
+    )
+
+    # 2. langid-eval's decision for each distinct pair, computed once
+    #    (distance 5 = Table 1 setting; distance 0 = normalisation only)
+    _unique = _pairs[["gold_raw", "pred_raw"]].drop_duplicates()
+    for _d in (5, 0):
+        _unique[f"match_d{_d}"] = [
+            tag_match(g, p, ignore_script=True, max_tag_distance=_d)
+            for g, p in zip(_unique["gold_raw"], _unique["pred_raw"])
+        ]
+
+    newly_matched = _pairs.merge(_unique, on=["gold_raw", "pred_raw"])
+    newly_matched = newly_matched[newly_matched["match_d5"]]
+
+    # 3. overview for every dataset: how much of the gain is normalisation (distance 0)?
+    _summary = (
+        newly_matched
+        .assign(d0_count=newly_matched["count"].where(newly_matched["match_d0"], 0))
+        .groupby("dataset")[["count", "d0_count"]]
+        .sum()
+    )
+    _summary["share_d0"] = (_summary["d0_count"] / _summary["count"]).round(3)
+
+    # 4. CommonLID, pooled over models: top 50 for the manual check (task 2.9)
+    _cl = newly_matched[newly_matched["dataset"] == "commonlid"]
+    commonlid_new_matches = (
+        _cl.groupby(["gold_raw", "pred_raw"])
+        .agg(
+            count=("count", "sum"),
+            models=("model", lambda m: ", ".join(sorted(set(m)))),
+            match_d0=("match_d0", "first"),
+        )
+        .reset_index()
+        .sort_values("count", ascending=False)
+        .head(50)
+    )
+    commonlid_new_matches["gold_name"] = commonlid_new_matches["gold_raw"].map(lang_name)
+    commonlid_new_matches["pred_name"] = commonlid_new_matches["pred_raw"].map(lang_name)
+    commonlid_new_matches["verdict"] = ""  # "granularity" or "real distinction"
+    commonlid_new_matches = commonlid_new_matches[
+        ["gold_raw", "gold_name", "pred_raw", "pred_name", "count", "models", "match_d0", "verdict"]
+    ]
+    commonlid_new_matches.to_csv("data/commonlid_new_matches.csv", index=False)
+
+    # 5. CommonLID, top 5 per model: examples for the paper
+    _top5 = (
+        _cl.sort_values("count", ascending=False)
+        .groupby("model")
+        .head(5)
+        .assign(
+            gold_name=lambda df: df["gold_raw"].map(lang_name),
+            pred_name=lambda df: df["pred_raw"].map(lang_name),
+        )
+        [["model", "gold_raw", "gold_name", "pred_raw", "pred_name", "count", "match_d0"]]
+    )
+
+    mo.vstack([
+        mo.md("### Newly matched rows by dataset (share at distance 0 = normalisation)"),
+        _summary,
+        mo.md(f"### CommonLID: top {len(commonlid_new_matches)} pairs over all models "
+              f"({commonlid_new_matches['count'].sum()} rows), saved for the manual check"),
+        commonlid_new_matches,
+        mo.md("### CommonLID: top 5 pairs per model (paper examples)"),
+        _top5,
+    ])
+    return
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    Looking at the predictions, in all but one case, the difference is caused by a mismatch of granularity: one label is the macrolanguage and the other is a member individual language. The only exceptions to this are swh/swc which mark individual languages (Swahili individual language vs. Swahili (Congo - Kinshasa)) and potentially Persian/Dari. Neither of these match at max_tag_distance=0.
+
+    Most CommonLID pairs that langid-eval newly matches differ only in how specific the code is: a macrolanguage and its main individual language (e.g. ara/arb, msa/zsm), or an ISO 639-1 code and its ISO 639-3 equivalent (e.g. ar/arb). We do not think these mark a real difference in the text, for two reasons. First, CommonLID's gold labels are not consistent in this respect: nine languages appear under two such codes (e.g. 26,152 texts labelled arb and 16,306 labelled ara). Second, the predicted code reflects each model's labelling policy: CLD2 and FUN-LangID predict ar, while GlotLID and OpenLID-v2 predict arb_Arab. We checked the 34 most frequent pairs by hand (Appendix X). Four pairs which match only at a tag distance of 5, may blur a real distinction: Persian/Dari (fas/prs) and Swahili/Congo Swahili (swa, swh/swc).
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
  
     """)
     return
