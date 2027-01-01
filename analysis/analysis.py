@@ -558,22 +558,20 @@ def _(CORE_76_LANGS, groups):
 
 
 @app.cell
-def _(CORE_76_LANGS, calc_score_then_filter_stats, groups):
+def _(calc_score_then_filter_stats, groups):
     score_then_filter_mtd5_results = groups.apply(
         calc_score_then_filter_stats,
-        max_tag_distance=5,
-        supported_languages=CORE_76_LANGS,
+        max_tag_distance=5
     )
     score_then_filter_mtd5_results.groupby("model").mean()
     return (score_then_filter_mtd5_results,)
 
 
 @app.cell
-def _(CORE_76_LANGS, calc_score_then_filter_stats, groups):
+def _(calc_score_then_filter_stats, groups):
     score_then_filter_mtd0_results = groups.apply(
         calc_score_then_filter_stats,
-        max_tag_distance=0,
-        supported_languages=CORE_76_LANGS,
+        max_tag_distance=0
     )
     score_then_filter_mtd0_results
     return (score_then_filter_mtd0_results,)
@@ -1076,7 +1074,7 @@ def _(raw_eval_data):
         mo.md(f"### CommonLID: top {len(commonlid_new_matches)} pairs over all models "
               f"({commonlid_new_matches['count'].sum()} rows)"),
         commonlid_new_matches,
-        mo.md("### CommonLID: top 5 pairs per model (paper examples)"),
+        mo.md("### CommonLID: top 5 pairs per model"),
         _top5,
     ])
     return
