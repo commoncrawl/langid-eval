@@ -1074,7 +1074,7 @@ def _(raw_eval_data):
         mo.md("### Newly matched rows by dataset (share at distance 0 = normalisation)"),
         _summary,
         mo.md(f"### CommonLID: top {len(commonlid_new_matches)} pairs over all models "
-              f"({commonlid_new_matches['count'].sum()} rows), saved for the manual check"),
+              f"({commonlid_new_matches['count'].sum()} rows)"),
         commonlid_new_matches,
         mo.md("### CommonLID: top 5 pairs per model (paper examples)"),
         _top5,
