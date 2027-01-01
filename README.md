@@ -40,18 +40,8 @@ print(lideval.classification_report(digits=2))
 Given two equal-length files of gold and predicted labels (one per line), print an sklearn-style classification report.
 
 ```bash
-langid-eval [--supported_langs_file SUPPORTED_LANGS_FILE] [--max_tag_distance MAX_TAG_DISTANCE] [--match_script] golds_file preds_file
+langid-eval [--supported_langs_file SUPPORTED_LANGS_FILE] [--max_tag_distance MAX_TAG_DISTANCE] golds_file preds_file
 ```
-
-## API reference
-
-Full parameter details are in the docstrings, e.g. `help(LangIdEval.f1)`.
-
-| Name | Description |
-| :--- | :---------- |
-| `LangIdEval(golds, preds, ignore_script=True, max_tag_distance=5, supported_languages=())` | Evaluate predicted labels against gold labels. See [How matching works](#how-matching-works). |
-| `.precision()`, `.recall()`, `.f1()`, `.fpr()` | Overall metric (`average="macro"`, `"micro"` or `"weighted"`) or per language (`by_class=True`). Use `supported_languages_only=True` to evaluate on supported languages only. |
-| `.classification_report(supported_languages_only=False, output_dict=False, digits=4)` | sklearn-style per-language report, as a string or a dict (`output_dict=True`). |
 
 ## How matching works
 
@@ -59,9 +49,9 @@ Full parameter details are in the docstrings, e.g. `help(LangIdEval.f1)`.
 
 Three constructor arguments to `LangIdEval` affect how matches are defined:
 
-- `ignore_script` (default: True). Ignore script when matching. If `ignore_script` is False, both tags are filled in with their most likely script if not already specified. The scripts must be the same, or there is no match.
 - `max_tag_distance` (default: 5). The maximum tag distance (as defined by `langcodes`) at which two language tags will count as a match.
 - `supported_languages` (default: ()). The subset of languages to evaluate on, intended to be the languages supported by the model under testing. Setting the method argument `supported_languages_only=True` will filter the test set only to the gold labels which are within `max_tag_distance` of one of the languages in this sequence prior to calculating statistics. The intended use is to evaluate models only on the languages they claim to cover.
+- `ignore_script` (default: True). Ignore script when matching. If `ignore_script` is False, both tags are filled in with their most likely script if not already specified. The scripts must be the same, or there is no match. This feature is experimental and works best when gold and predicted tags already have a script specified. For example, `ko` is filled in as `ko_Kore`, so it does not match `ko_Hang`.
 
 ### `max_tag_distance`
 
@@ -87,7 +77,7 @@ Full parameter details are in the docstrings, e.g. `help(LangIdEval.f1)`.
 
 | Name | Description |
 | :--- | :---------- |
-| `LangIdEval(golds, preds, ignore_script=True, max_tag_distance=5, supported_languages=())` | Evaluate predicted labels against gold labels. See [How matching works](#how-matching-works). |
+| `LangIdEval(golds, preds, max_tag_distance=5, supported_languages=(), ignore_script=True)` | Evaluate predicted labels against gold labels. See [How matching works](#how-matching-works). |
 | `.precision()`, `.recall()`, `.f1()`, `.fpr()` | Overall metric (`average="macro"`, `"micro"` or `"weighted"`) or per language (`by_class=True`). Use `supported_languages_only=True` to evaluate on supported languages only. |
 | `.classification_report(supported_languages_only=False, output_dict=False, digits=4)` | sklearn-style per-language report, as a string or a dict (`output_dict=True`). |
 | `.stats_lookup` | Per-language counts (`LangStats`) for each gold label (e.g. `true_positive`, `false_negative`, `unattributed_count`) |

@@ -29,7 +29,7 @@ from langid_eval import LangIdEval
 )
 def test_known_pairs(desired, available, max_tag_distance, expected):
     """Check pairs from the README."""
-    assert tag_match(desired, available, True, max_tag_distance) == expected
+    assert tag_match(desired, available, max_tag_distance, True) == expected
 
 
 @pytest.mark.parametrize("max_tag_distance", [0, 19])
@@ -56,7 +56,7 @@ def test_known_pairs(desired, available, max_tag_distance, expected):
 )
 def test_und_matching(desired, available, ignore_script, max_tag_distance, expected):
     """Check und handling."""
-    assert tag_match(desired, available, ignore_script, max_tag_distance) == expected
+    assert tag_match(desired, available, max_tag_distance, ignore_script) == expected
 
 
 @pytest.mark.parametrize("max_tag_distance", [5, 10, 15, 19])
@@ -73,8 +73,8 @@ def test_und_matching(desired, available, ignore_script, max_tag_distance, expec
 )
 def test_matching_is_symmetric(desired, available, ignore_script, max_tag_distance):
     """Argument order doesn't affect the match."""
-    forward = tag_match(desired, available, ignore_script, max_tag_distance)
-    backward = tag_match(available, desired, ignore_script, max_tag_distance)
+    forward = tag_match(desired, available, max_tag_distance, ignore_script)
+    backward = tag_match(available, desired, max_tag_distance, ignore_script)
     assert forward == backward
 
 
@@ -98,7 +98,7 @@ def test_matching_is_symmetric(desired, available, ignore_script, max_tag_distan
 )
 def test_ignore_script_when_required(desired, available, ignore_script, expected):
     """Check the ignore_script flag."""
-    assert tag_match(desired, available, ignore_script, 5) == expected
+    assert tag_match(desired, available, 5, ignore_script) == expected
 
 
 @pytest.mark.parametrize(

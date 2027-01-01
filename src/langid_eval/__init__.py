@@ -25,11 +25,6 @@ def parse_args() -> argparse.Namespace:
         default=5,
         help="maximum tag distance for a match, must be less than 20 (default: 5)",
     )
-    parser.add_argument(
-        "--match_script",
-        action="store_true",
-        help="take script into account when matching (default: script is ignored)",
-    )
     return parser.parse_args()
 
 
@@ -47,8 +42,6 @@ def main() -> None:
       to these languages.
     - `--max_tag_distance` (optional): maximum tag distance for a match.
       Must be less than 20. Defaults to 5.
-    - `--match_script` (optional): take script into account when matching.
-      Without this flag, script is ignored.
     """
     args = parse_args()
     with open(args.golds_file) as f, open(args.preds_file) as g:
@@ -62,7 +55,6 @@ def main() -> None:
     lideval = LangIdEval(
         golds,
         preds,
-        ignore_script=not args.match_script,
         max_tag_distance=args.max_tag_distance,
         supported_languages=supported_list,
     )
