@@ -11,7 +11,7 @@ MAX_TAG_DISTANCE_LIMIT = 20
 
 
 @lru_cache(maxsize=None)
-def min_tag_distance(tag_a: str, tag_b: str, ignore_script: bool) -> int:
+def min_tag_distance(tag_a: str, tag_b: str, ignore_script: bool = True) -> int:
     """Return the smaller of the two `langcodes` tag distances between two tags.
 
     If `ignore_script` is True, scripts are removed first, as otherwise langcodes
@@ -25,7 +25,10 @@ def min_tag_distance(tag_a: str, tag_b: str, ignore_script: bool) -> int:
 
 @lru_cache(maxsize=None)  # fine to have global cache here
 def tag_match(
-    desired: str, available: str, ignore_script: bool, max_tag_distance: int
+    desired: str,
+    available: str,
+    max_tag_distance: int = 5,
+    ignore_script: bool = True,
 ) -> bool:
     """Check if two language tags are close enough to count as the same language.
 
@@ -37,10 +40,10 @@ def tag_match(
         The language which needs a match.
     available : str
         The language proposed as a match.
-    ignore_script : bool
-        If True, ignore script subtags when matching.
-    max_tag_distance : int
-        The maximum distance between languages allowed for matches.
+    max_tag_distance : int, optional
+        The maximum distance between languages allowed for matches. Defaults to 5.
+    ignore_script : bool, optional
+        If True, ignore script subtags when matching (experimental). Defaults to True.
 
     Returns
     -------
@@ -84,14 +87,14 @@ class LangIdEval:
         Gold language labels.
     preds : List[str]
         Predicted language labels.
-    ignore_script : bool, optional
-        Ignore script subtags when matching. Defaults to True.
     max_tag_distance : int, optional
         Maximum tag distance for a match. Defaults to 5 ("a significant but
         unproblematic regional difference").
     supported_languages : Sequence[str], optional
         Languages the model supports. If given, metrics can be calculated for
         these languages only with `supported_languages_only=True`. Defaults to ().
+    ignore_script : bool, optional
+        Ignore script subtags when matching (experimental). Defaults to True.
 
     Raises
     ------
@@ -103,10 +106,10 @@ class LangIdEval:
         self,
         golds: List[str],
         preds: List[str],
-        ignore_script: bool = True,
         # 5 = "a significant but unproblematic regional difference"
         max_tag_distance: int = 5,
         supported_languages: Sequence[str] = (),
+        ignore_script: bool = True,
     ) -> None:
 
         if len(golds) == 0 or len(preds) == 0:
@@ -122,9 +125,9 @@ class LangIdEval:
                 f"max_tag_distance must be less than {MAX_TAG_DISTANCE_LIMIT} "
                 f"(received {max_tag_distance})"
             )
-        self.ignore_script = ignore_script
         self.max_tag_distance = max_tag_distance
         self.supported_languages = supported_languages
+        self.ignore_script = ignore_script
         # calculate both full and filtered lookups because need separate false positives
         self.stats_lookup = self._build_stats_lookup(golds, preds)
         self.supported_stats_lookup = None
@@ -164,7 +167,7 @@ class LangIdEval:
         fp_cache: dict[str, str | None] = dict()
         for g, p in zip(golds, preds, strict=True):
             # true positive: the tags are close enough to match
-            if tag_match(p, g, self.ignore_script, self.max_tag_distance):
+            if tag_match(p, g, self.max_tag_distance, self.ignore_script):
                 lookup[g].true_positive_count += 1
                 lookup[g].matching_preds.update([p])
 
@@ -224,7 +227,7 @@ class LangIdEval:
             matches = [
                 c
                 for c in candidates
-                if tag_match(tag, c, self.ignore_script, self.max_tag_distance)
+                if tag_match(tag, c, self.max_tag_distance, self.ignore_script)
             ]
             cache[tag] = min(
                 matches,
